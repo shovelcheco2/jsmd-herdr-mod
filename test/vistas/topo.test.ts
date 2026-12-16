@@ -6,7 +6,7 @@ import { achar, apertar, clicar, estilo, passar, soltar, texto, todos } from "..
 import { comandar, definirJanela, definirLayout, fx, zerar } from "../calco/herdr.js";
 import { ACOES } from "../../mod/jsmd-herdr/lib/teclas.js";
 import { aba, espaco } from "./cena.ts";
-import { novoEspaco } from "../../mod/jsmd-herdr/vistas/estado.js";
+import { novoEspaco, reabrirEspacoGuardado } from "../../mod/jsmd-herdr/vistas/estado.js";
 import { montar } from "../calco/montar.ts";
 import { cena } from "./cena.ts";
 
@@ -470,6 +470,181 @@ describe("topo: manutenção a cada desenho", () => {
   });
 });
 
+// HERDR-77 (B2 da issue jsmd-herdr-mod#1): a chave do espaço é o id. A cena comum tem s1 e s2 na mesma pasta ("/x").
+describe("topo: a chave do espaço é o id (B2)", () => {
+  const antiga = (pasta: string) => JSON.stringify([null, pasta]);
+  const nova = (id: string) => JSON.stringify([null, `id:${id}`]);
+  const PASTA = { id: P, nome: "P", cor: "ansi4", dobrada: false, regras: [] };
+  const PASTA_Q = { id: Q, nome: "Q", cor: "ansi2", dobrada: false, regras: [] };
+
+  it("o shared gravado pela pasta migra para cada espaço vivo que a divide, e daí eles se separam", () => {
+    fx.compartilhado["jsmd-herdr.pastas"] = { v: 1, pastas: [PASTA, PASTA_Q], atribuicoes: { [antiga("/x")]: P }, espacosDobrados: [antiga("/x")], migrados: [] };
+    fx.compartilhado["jsmd-herdr.arquivadas"] = { v: 1, porEspaco: { [antiga("/x")]: [{ programa: "claude", id: "abc", titulo: "t", pasta: "/x", quando: 1 }] }, abertas: {} };
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    m.render();
+    const p = fx.compartilhado["jsmd-herdr.pastas"];
+    expect(p.atribuicoes).toEqual({ [nova("s1")]: P, [nova("s2")]: P });
+    expect(p.espacosDobrados.sort()).toEqual([nova("s1"), nova("s2")]);
+    expect(Object.keys(fx.compartilhado["jsmd-herdr.arquivadas"].porEspaco).sort()).toEqual([nova("s1"), nova("s2")]);
+    // um render igual não grava de novo
+    const gravacoes = fx.chamadas.setShared.length;
+    m.render();
+    expect(fx.chamadas.setShared.length).toBe(gravacoes);
+    // o segundo vai para Q; o primeiro fica em P
+    p.atribuicoes = { ...p.atribuicoes, [nova("s2")]: Q };
+    m.render();
+    expect(fx.compartilhado["jsmd-herdr.pastas"].atribuicoes).toEqual({ [nova("s1")]: P, [nova("s2")]: Q });
+  });
+
+  it("um espaço que fecha sai das atribuições; o guardado e o de outra máquina ficam", () => {
+    fx.compartilhado["jsmd-herdr.pastas"] = {
+      v: 1, pastas: [PASTA], migrados: [],
+      atribuicoes: { [nova("s1")]: P, [nova("morto")]: P, [nova("g1")]: P, [JSON.stringify(["m2", "id:r1"])]: P },
+      guardados: [{ chave: nova("g1"), nome: "g", pasta: "/g", maquina: null, pastaId: P }],
+    };
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    m.render();
+    expect(Object.keys(fx.compartilhado["jsmd-herdr.pastas"].atribuicoes).sort()).toEqual([JSON.stringify(["m2", "id:r1"]), nova("g1"), nova("s1")].sort());
+  });
+
+  it("guardado reaberto pelo mod: o espaço novo (outro id) leva a pasta, a dobra e as arquivadas dele", () => {
+    const g = { chave: nova("velho"), nome: "velho", pasta: "/g", maquina: null, pastaId: P };
+    fx.compartilhado["jsmd-herdr.pastas"] = { v: 1, pastas: [PASTA], migrados: [], atribuicoes: { [nova("velho")]: P }, espacosDobrados: [nova("velho")], guardados: [g] };
+    fx.compartilhado["jsmd-herdr.arquivadas"] = { v: 1, porEspaco: { [nova("velho")]: [{ programa: "claude", id: "abc", titulo: "t", pasta: "/g", quando: 1 }] }, abertas: {} };
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    m.render();
+    reabrirEspacoGuardado(g);
+    expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.new", args: { name: "velho", folder: "/g", machine: undefined } });
+    m.render(); // o espaço ainda não apareceu: a chave do guardado fica protegida da poda
+    expect(fx.compartilhado["jsmd-herdr.pastas"].atribuicoes).toEqual({ [nova("velho")]: P });
+    fx.espacos = [...fx.espacos, espaco("s9", "velho", { index: 3, folder: "/g" })];
+    m.render();
+    const p = fx.compartilhado["jsmd-herdr.pastas"];
+    expect(p.atribuicoes).toEqual({ [nova("s9")]: P });
+    expect(p.espacosDobrados).toEqual([nova("s9")]);
+    expect(p.guardados).toEqual([]);
+    expect(Object.keys(fx.compartilhado["jsmd-herdr.arquivadas"].porEspaco)).toEqual([nova("s9")]);
+  });
+
+  it("no herdr-app check não grava nada", () => {
+    fx.checando = true;
+    fx.compartilhado["jsmd-herdr.pastas"] = { v: 1, pastas: [PASTA], atribuicoes: { [antiga("/x")]: P }, migrados: [] };
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    m.render();
+    expect(fx.compartilhado["jsmd-herdr.pastas"].atribuicoes).toEqual({ [antiga("/x")]: P });
+  });
+
+  it("reabrir um guardado e abrir um + na mesma pasta: só o espaço com o nome do guardado leva a pasta e a dobra", () => {
+    const g = { chave: nova("velho2"), nome: "velho2", pasta: "/g", maquina: null, pastaId: Q };
+    const PASTA_G = { ...PASTA, regras: [{ tipo: "caminho", caminho: "/g", maquina: null }] };
+    fx.compartilhado["jsmd-herdr.pastas"] = { v: 1, pastas: [PASTA_G, PASTA_Q], migrados: [], atribuicoes: { [nova("velho2")]: Q }, espacosDobrados: [nova("velho2")], guardados: [g] };
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    m.render();
+    reabrirEspacoGuardado(g);
+    novoEspaco(P);
+    expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.new", args: { folder: "/g" } });
+    // o espaço do + aparece primeiro, na mesma pasta e máquina: não é o reaberto
+    fx.espacos = [...fx.espacos, espaco("s8", "3", { index: 3, folder: "/g", named: false })];
+    m.render();
+    let p = fx.compartilhado["jsmd-herdr.pastas"];
+    expect(p.atribuicoes).toEqual({ [nova("velho2")]: Q });
+    expect(p.espacosDobrados).toEqual([nova("velho2")]);
+    fx.espacos = [...fx.espacos, espaco("s9", "velho2", { index: 4, folder: "/g" })];
+    m.render();
+    p = fx.compartilhado["jsmd-herdr.pastas"];
+    expect(p.atribuicoes).toEqual({ [nova("s9")]: Q });
+    expect(p.espacosDobrados).toEqual([nova("s9")]);
+  });
+});
+
+// HERDR-77: a regra da reabertura (decisões de 2026-12-15). Só a linha Guardadas leva pasta e dobra (a ordem nunca:
+// os terminais são novos); um espaço aberto de novo pelo herdr ou pelo + na mesma pasta começa limpo; a chave antiga
+// pela pasta (até a v0.2.0) é adotada uma vez por um espaço novo na pasta (opção A).
+describe("topo: reabrir espaço com a chave pelo id (HERDR-77)", () => {
+  const nova = (id: string) => JSON.stringify([null, `id:${id}`]);
+  const PASTA = { id: P, nome: "P", cor: "ansi4", dobrada: false, regras: [] };
+  const PASTA_G = { id: Q, nome: "Q", cor: "ansi2", dobrada: false, regras: [{ tipo: "caminho", caminho: "/g", maquina: null }] };
+  const fechado = { chave: nova("fechado"), nome: "fechado", pasta: "/g", maquina: null, pastaId: P };
+  const comFechado = () => {
+    fx.compartilhado["jsmd-herdr.pastas"] = {
+      v: 1, pastas: [PASTA, PASTA_G], migrados: [], atribuicoes: { [nova("fechado")]: P }, espacosDobrados: [nova("fechado")], guardados: [fechado],
+    };
+    fx.compartilhado["jsmd-herdr.ordemAgentes"] = { v: 1, porEspaco: { [nova("fechado")]: ["t7", "t8"] } };
+    fx.compartilhado["jsmd-herdr.arquivadas"] = { v: 1, porEspaco: { [nova("fechado")]: [{ programa: "claude", id: "abc", titulo: "t", pasta: "/g", quando: 1 }] }, abertas: {} };
+  };
+  const nadaHerdado = (id: string) => {
+    const p = fx.compartilhado["jsmd-herdr.pastas"];
+    expect(Object.hasOwn(p.atribuicoes, nova(id))).toBe(false);
+    expect(p.espacosDobrados).not.toContain(nova(id));
+    expect(fx.compartilhado["jsmd-herdr.ordemAgentes"].porEspaco[nova(id)]).toBeUndefined();
+    expect(fx.compartilhado["jsmd-herdr.arquivadas"].porEspaco[nova(id)]).toBeUndefined();
+    // o guardado e o que é dele ficam
+    expect(p.guardados.map((g: any) => g.chave)).toEqual([nova("fechado")]);
+    expect(p.atribuicoes[nova("fechado")]).toBe(P);
+  };
+
+  it("(a) reabrir pela linha Guardadas: o espaço novo leva pasta e dobra, não a ordem; a linha e a chave do guardado saem", () => {
+    comFechado();
+    const topo = montar(JsmdHerdr, { props: { view: "topo" } });
+    topo.render();
+    const barra = montar(JsmdHerdr, { props: { view: "barra" } });
+    clicar(barra.render(), `guardado-${nova("fechado")}`, barra.cx);
+    expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.new", args: { name: "fechado", folder: "/g", machine: undefined } });
+    fx.espacos = [...fx.espacos, espaco("s9", "fechado", { index: 3, folder: "/g" })];
+    topo.render();
+    const p = fx.compartilhado["jsmd-herdr.pastas"];
+    expect(p.atribuicoes).toEqual({ [nova("s9")]: P });
+    expect(p.espacosDobrados).toEqual([nova("s9")]);
+    expect(p.guardados).toEqual([]);
+    expect(fx.compartilhado["jsmd-herdr.ordemAgentes"].porEspaco).toEqual({});
+    expect(() => achar(barra.render(), `guardado-${nova("fechado")}`)).toThrow();
+  });
+
+  it("(b1) espaço aberto pelo herdr (space.new sem o mod) na pasta de um fechado: não herda nada, a pasta vem das regras", () => {
+    comFechado();
+    const topo = montar(JsmdHerdr, { props: { view: "topo" } });
+    topo.render();
+    fx.espacos = [...fx.espacos, espaco("s10", "outro", { index: 3, folder: "/g" })];
+    topo.render();
+    topo.render();
+    nadaHerdado("s10");
+    const barra = montar(JsmdHerdr, { props: { view: "barra" } });
+    const a = barra.render();
+    expect(estilo(achar(a, "espaco-s10"), "tooltip")).toMatch(/^Q/);
+    expect(() => achar(a, `guardado-${nova("fechado")}`)).not.toThrow();
+  });
+
+  it("(b2) espaço aberto pelo + na pasta que as regras já dão: não grava atribuição e não herda nada", () => {
+    comFechado();
+    const topo = montar(JsmdHerdr, { props: { view: "topo" } });
+    topo.render();
+    novoEspaco(Q);
+    expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.new", args: { folder: "/g" } });
+    fx.espacos = [...fx.espacos, espaco("s11", "3", { index: 3, folder: "/g", named: false })];
+    topo.render();
+    topo.render();
+    nadaHerdado("s11");
+  });
+
+  it("(c) legado, opção A: a chave antiga pela pasta sem espaço vivo vai para o primeiro espaço novo na pasta, uma vez", () => {
+    const antiga = JSON.stringify([null, "/x2"]);
+    fx.compartilhado["jsmd-herdr.pastas"] = { v: 1, pastas: [PASTA], migrados: [], atribuicoes: { [antiga]: P }, espacosDobrados: [antiga] };
+    const topo = montar(JsmdHerdr, { props: { view: "topo" } });
+    topo.render();
+    expect(fx.compartilhado["jsmd-herdr.pastas"].atribuicoes).toEqual({ [antiga]: P }); // sem espaço vivo nela, fica
+    fx.espacos = [...fx.espacos, espaco("s12", "legado", { index: 3, folder: "/x2" })];
+    topo.render();
+    let p = fx.compartilhado["jsmd-herdr.pastas"];
+    expect(p.atribuicoes).toEqual({ [nova("s12")]: P });
+    expect(p.espacosDobrados).toEqual([nova("s12")]);
+    fx.espacos = [...fx.espacos, espaco("s13", "outro", { index: 4, folder: "/x2" })];
+    topo.render();
+    p = fx.compartilhado["jsmd-herdr.pastas"];
+    expect(p.atribuicoes).toEqual({ [nova("s12")]: P });
+    expect(p.espacosDobrados).toEqual([nova("s12")]);
+  });
+});
+
 describe("topo: arrasto de abas", () => {
   it("mostra barra vertical e chama tab.move ao soltar", () => {
     fx.espacos[0].tabs = [ABA("t1", "alfa", { active: true, index: 1 }), ABA("t2", "beta", { index: 2 }), ABA("t3", "gama", { index: 3 })];
@@ -553,6 +728,16 @@ describe("topo: uma tecla por janela do painel", () => {
     comPainel("contas", true); // escondido: a tecla mostra de novo
     await tecla(m, "topo.janela:contas");
     expect(fx.chamadas.run).toEqual([{ nome: "layout.show", args: { id: "painel" } }, { nome: "layout.select", args: { stack: "janelas", child: "contas" } }]);
+  });
+
+  it("tecla de janela desligada não faz nada (não religa a janela)", async () => {
+    fx.compartilhado["jsmd-herdr.ordemJanelas"] = { v: 1, ordem: [], desligadas: ["contas"] };
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    m.render();
+    comPainel("git");
+    await tecla(m, "topo.janela:contas");
+    expect(fx.chamadas.run).toEqual([]);
+    expect(fx.compartilhado["jsmd-herdr.ordemJanelas"].desligadas).toEqual(["contas"]);
   });
 
   it("janela que o mod não conhece não faz nada", async () => {

@@ -19,9 +19,30 @@ export function gerarIdPasta() {
   return s;
 }
 
-/** A chave estável de um espaço: [máquina, pasta sem barra final] ou "id:<id>" sem pasta (igual à H2f). */
+/**
+ * A chave de um espaço: [máquina, "id:<id>"]. O id sobrevive ao reinício da janela e do core (medido no B2 da issue
+ * #1), e dois espaços da mesma pasta não dividem mais atribuição, dobra, ordem, arquivadas nem guardado.
+ */
 export function chaveDoEspaco(s) {
-  return JSON.stringify([s?.machine ?? null, s?.folder ? semBarra(s.folder) : `id:${s?.id}`]);
+  return JSON.stringify([s?.machine ?? null, `id:${s?.id}`]);
+}
+
+/**
+ * A chave antiga (até a v0.2.0): [máquina, pasta sem barra final], ou a do id sem pasta. Só serve de padrão para um
+ * espaço novo na mesma pasta (o reaberto); `lib/chaves-espaco.js` a converte e a apaga.
+ */
+export function chaveAntigaDoEspaco(s) {
+  return s?.folder ? JSON.stringify([s?.machine ?? null, semBarra(s.folder)]) : chaveDoEspaco(s);
+}
+
+/** A chave é do formato novo (`[máquina, "id:…"]`)? */
+export function ehChaveDeId(chave) {
+  try {
+    const v = JSON.parse(chave);
+    return Array.isArray(v) && v.length === 2 && typeof v[1] === "string" && v[1].startsWith("id:");
+  } catch {
+    return false;
+  }
 }
 
 export function chaveDaPasta(maquina, caminho) {
@@ -125,8 +146,9 @@ const TIPO_ORDEM = { caminho: 0, repo: 1, maquina: 2 };
  * @param {{ caminho?: string | null, repo?: { id: string, topo: string } | null }} [contexto]
  */
 export function pastaDoEspaco(estado, s, { caminho = null, repo = null } = {}) {
-  const chave = chaveDoEspaco(s);
+  // Pelo id; a chave antiga vale até a migração a converter (sem um desenho com o espaço fora da pasta).
   const at = estado?.atribuicoes ?? {};
+  const chave = Object.hasOwn(at, chaveDoEspaco(s)) ? chaveDoEspaco(s) : chaveAntigaDoEspaco(s);
   if (Object.hasOwn(at, chave)) {
     const v = at[chave];
     if (v === null) return { pasta: null, por: "arrasto" };
@@ -200,8 +222,9 @@ export function dobrarPasta(estado, id, dobrada) {
 }
 
 /**
- * Recolhe ou expande um espaço na barra (`chave` = `chaveDoEspaco`, estável entre reinícios). A chave de um espaço
- * fechado fica: se ele voltar, volta dobrado; sozinha ela não desenha nada.
+ * Recolhe ou expande um espaço na barra (`chave` = `chaveDoEspaco`, o id, estável entre reinícios): dois espaços da
+ * mesma pasta dobram cada um por si. A chave de um espaço fechado fica (o guardado reaberto a leva, `transferirChave`
+ * em lib/chaves-espaco.js); sozinha ela não desenha nada.
  */
 export function dobrarEspaco(estado, chave, dobrado) {
   const set = new Set(Array.isArray(estado.espacosDobrados) ? estado.espacosDobrados : []);

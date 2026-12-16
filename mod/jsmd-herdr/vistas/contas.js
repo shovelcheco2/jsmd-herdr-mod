@@ -22,6 +22,7 @@ import { definirLinha, normalizarConfig } from "../lib/contas/config.js";
 import { migrar, origemDaMigracao } from "../lib/contas/migracao.js";
 import { CHAVES_DAS_CONTAS, arquivoDaChave, gravarConfigDasContas, leitorDasContas, lerConfigDasContas, publicarResumoDasContas } from "../lib/contas-do-mod.js";
 import { janelaAtiva } from "../lib/janela.js";
+import { avaliarLimitesDoMod } from "../lib/limites-do-mod.js";
 import { registro } from "../lib/registro.js";
 import { criarPeriodico } from "../lib/periodico.js";
 import { criarDespertador } from "../lib/despertador.js";
@@ -54,13 +55,17 @@ export class Contas {
     this.despertador.soltar();
   }
 
-  /** Pede ao leitor único os provedores visíveis com fonte automática; cada um que chega redesenha. */
+  /**
+   * Pede ao leitor único os provedores visíveis com fonte automática; cada um que chega redesenha. No fim, uma
+   * avaliação do aviso de limite (`lib/limites-do-mod.js`, HERDR-100) com o que foi lido.
+   */
   async ler() {
     if (leitorDasContas.ocupadoHa() > PRAZO_MS) leitorDasContas.descartar(); // presa (um processo que não volta)
     await leitorDasContas.pedir(idsParaLer(lerConfigDasContas()), () => {
       this.publicarResumo();
       this.despertador.acordar();
     });
+    void avaliarLimitesDoMod();
   }
 
   /**

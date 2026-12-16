@@ -1,5 +1,5 @@
 // Claude pelo `/usage` (D52): `claude -p --output-format json --no-session-persistence --strict-mcp-config "/usage"`
-// custa zero tokens (~2 s) e traz 5 h, semana e o teto semanal de cada modelo. Porte de `daemon/src/usoDaConta.ts`
+// custa zero tokens (~2 s) e traz 5 h (quando a janela existe), semana e o teto semanal de cada modelo. Porte de `daemon/src/usoDaConta.ts`
 // (`main`). Só o texto do `result`; o formato é do TUI, sem contrato: o parser aceita o que reconhece e ignora o resto,
 // nunca lança.
 //
@@ -72,10 +72,12 @@ export function lerUsoDoClaude(texto, agora) {
   const janelas = [];
   const porModelo = [];
   for (const linha of String(texto ?? "").split(/\r?\n/)) {
-    const m = /^\s*Current (session|week)(?:\s*\(([^)]+)\))?\s*:\s*(\d+(?:\.\d+)?)\s*%\s*used(?:\s*·\s*resets\s+(.+))?$/i.exec(linha);
+    // Depois do "used", segmentos separados por "·" em qualquer ordem ("day 5 of 7", 2026-12); só o "resets" importa.
+    const m = /^\s*Current (session|week)(?:\s*\(([^)]+)\))?\s*:\s*(\d+(?:\.\d+)?)\s*%\s*used\s*((?:·.*)?)$/i.exec(linha);
     if (!m) continue;
     const uso = Number(m[3]) / 100;
-    const renovaEm = m[4] ? lerRenovacao(m[4], agora) : undefined;
+    const resets = m[4].split("·").map((s) => /^\s*resets\s+(.+?)\s*$/i.exec(s)?.[1]).find(Boolean);
+    const renovaEm = resets ? lerRenovacao(resets, agora) : undefined;
     const j = (nome) => ({ nome, uso, ...(renovaEm ? { renovaEm } : {}) });
     const qual = m[2]?.trim();
     if (m[1].toLowerCase() === "session") {

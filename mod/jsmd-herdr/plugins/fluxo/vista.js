@@ -19,30 +19,30 @@
 // Descartar, uma por uma (`props.modo: "proposta"`, um diálogo).
 import { div, svg } from "gpui-kit";
 import { Input, InputState, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
-import { appHome, checking, closeOverlay, openOverlay, panes, props, run, shared, terminals, theme } from "herdr";
-import { caminhosDe } from "../lib/caminhos.js";
-import { estadoNosso } from "../lib/arvore.js";
-import { temPainel } from "../lib/filhos.js";
+import { appHome, checking, closeOverlay, home, openOverlay, panes, props, run, shared, terminals, theme } from "herdr";
+import { caminhosDe } from "../../lib/caminhos.js";
+import { estadoNosso } from "../../lib/arvore.js";
+import { temPainel } from "../../lib/filhos.js";
 import {
   PAPEL_GESTOR, PAPEL_PLANEJADOR, chaveDosRotulos, decidirPendentes, epicosParaReconciliar, epicosPorPasta, estadoDoGestor, gestorDoEpico,
-  motivoParaNaoIniciar, movimentosDe, ondeNasceOGestor, planejadorDoEpico, porEstado, quemNoTicket, terminaisDoEpico,
-} from "../lib/gestor.js";
+  motivoParaNaoIniciar, movimentosDe, ondeNasceOGestor, pastaDoGestor, planejadorDoEpico, porEstado, quemNoTicket, reposDaMigracao, terminaisDoEpico,
+} from "./gestor.js";
 import {
-  aprovarProposta, descartarProposta, equipeDoMod, iniciarGestor, iniciarPlanejador, lerPendentesDoMod, lerProposta, lerPropostas, limparPendente, mandarPendente,
-  moverTicket, novoEpico, novoTicket, pararArvore, reconciliarSeNinguemVivo, definirInstrucoesDoEpico, definirTituloDoEpico, lerEpicoComInstrucoes,
-} from "../lib/gestor-do-mod.js";
-import { criarDespertador } from "../lib/despertador.js";
-import { criarPeriodico } from "../lib/periodico.js";
-import { criarPresenca } from "../lib/presenca.js";
-import { ROTULOS as ROTULOS_DO_ESTADO } from "../lib/epico.js";
-import { tickets } from "../lib/tickets-do-mod.js";
-import { publicar } from "../lib/publicar.js";
-import { vigias } from "../lib/vigias-do-mod.js";
-import { abrirMenuMoverChat, cena, cumprirPedidosDeAba, espacoDaPastaNaCena, focarFilho, focarTerminal, moverParaEspaco, nomeDoEscopo } from "./estado.js";
+  aprovarProposta, configurarEpico, definirContextoDoEpico, descartarProposta, equipeDoMod, iniciarGestor, iniciarPlanejador, lerPendentesDoMod, lerProposta, lerPropostas,
+  limparPendente, mandarPendente, moverTicket, novoEpico, novoTicket, pararArvore, reconciliarSeNinguemVivo, definirInstrucoesDoEpico, definirTituloDoEpico, lerEpicoComInstrucoes,
+} from "./gestor-do-mod.js";
+import { criarDespertador } from "../../lib/despertador.js";
+import { criarPeriodico } from "../../lib/periodico.js";
+import { criarPresenca } from "../../lib/presenca.js";
+import { MAX_REPOS, ROTULOS as ROTULOS_DO_ESTADO, listaDeRepos } from "./epico.js";
+import { tickets } from "./tickets-do-mod.js";
+import { publicar } from "../../lib/publicar.js";
+import { vigias } from "../../lib/vigias-do-mod.js";
+import { abrirMenuMoverChat, cena, cumprirPedidosDeAba, espacoDaPastaNaCena, focarFilho, focarTerminal, moverParaEspaco, nomeDoEscopo } from "../../vistas/estado.js";
 import {
   botoesDeMover, cabecaDoEstado, campoDoFormulario, contagens, faixa, linhaDoAgente, seloDoTicket, tituloDoEpico,
 } from "./pecas-epicos.js";
-import { blocoDePasta, botao, botaoDeTexto, icone, marcaDeEstado, segurar, translucida } from "./ui.js";
+import { blocoDePasta, botao, botaoDeTexto, icone, marcaDeEstado, segurar, translucida } from "../../vistas/ui.js";
 
 // O que está em curso em QUALQUER cópia (o comando chega a todas as cópias à mostra): um gestor por épico, uma ação por vez.
 // Cada entrada vence: medido na M3, quando um aviso (`notify`, a cópia do toast) fecha, o herdr-app "recarrega" e larga
@@ -265,15 +265,41 @@ export class Epicos {
     return ondeNasceOGestor({ pasta: daPasta, espacos: c.espacos, info: c.info, repos: c.repos });
   }
 
-  cwdDaPasta(pasta) {
-    return this.ondeDaPasta(pasta).cwd;
+  /**
+   * Onde o gestor do épico nasce (G02): a pasta gravada, a dos repositórios dele ou, sem repositórios, a da pasta.
+   * `e`: a linha do `listar` (traz `repos` e `pastaGestor`). `{ cwd, repo }`.
+   */
+  ondeDoEpico(e, c = cena()) {
+    const onde = this.ondeDaPasta(e.pasta, c);
+    return pastaDoGestor({ epico: e, onde, pastaDeDados: caminhosDe(appHome()).gestorDoEpico(e.pasta, e.id), home: home() });
+  }
+
+  /** A linha do épico na última leitura (sem ela, só o id e a pasta). */
+  linhaDe(pasta, epico) {
+    return this.p.valor?.epicos?.find((e) => e.id === epico && e.pasta === pasta) ?? { id: epico, pasta, repos: [] };
+  }
+
+  /**
+   * A migração do épico antigo sem `repos` (G02, decisão 12 antiga), na primeira ação que grava: com a pasta num
+   * repositório, ele vira o repositório do épico (`--repos-se-vazio`, sob a trava). A resposta traz os `repos` que
+   * valem e a linha lida é acertada com eles (sem reler). Sem repositório ou sem saber, nada.
+   */
+  async migrar(e) {
+    if ((e.repos ?? []).length) return e;
+    const repos = reposDaMigracao(this.ondeDaPasta(e.pasta));
+    if (!repos?.length) return e;
+    const r = await configurarEpico({ idDoEpico: e.id, idDaPasta: e.pasta, reposSeVazio: repos });
+    if (!r.ok) return e;
+    e.repos = Array.isArray(r.repos) && r.repos.length ? r.repos : repos;
+    return e;
   }
 
   iniciar(pasta, epico, cx) {
-    const { cwd, repo } = this.ondeDaPasta(pasta);
     this.acao(`gestor:${epico}`, cx, async (x) => {
       await depoisDaReconciliacao(epico, x);
-      const r = await iniciarGestor({ idDoEpico: epico, idDaPasta: pasta, cwd, repo });
+      const e = await this.migrar(this.linhaDe(pasta, epico));
+      const { cwd, repo } = this.ondeDoEpico(e);
+      const r = await iniciarGestor({ idDoEpico: epico, idDaPasta: pasta, cwd, repo, repos: e.repos ?? [] });
       if (!r.ok) this.avisar(r.erro, true, x);
       else if (r.esperandoConfianca) this.avisar("O gestor espera você confiar na pasta: em \"Precisa de você\" ou no terminal dele (a decisão é sua). Respondido, a primeira mensagem vai sozinha.", false, x);
       else this.avisar(`Gestor do épico ${epico} iniciado: recebeu as orientações.`, false, x);
@@ -284,8 +310,8 @@ export class Epicos {
   planejar(pasta, epico, cx) {
     const vivo = planejadorDoEpico(terminals() ?? [], epico);
     if (vivo) return irAoChat(vivo.address, pasta, cx, this.falhaDaAba);
-    const cwd = this.cwdDaPasta(pasta);
     this.acao(`planejador:${epico}`, cx, async (x) => {
+      const { cwd } = this.ondeDoEpico(await this.migrar(this.linhaDe(pasta, epico)));
       const r = await iniciarPlanejador({ idDoEpico: epico, idDaPasta: pasta, cwd });
       // Nasceu (ou outra cópia acabou de iniciá-lo): vai a ele, com uma aba. Um que falhou na subida, não.
       if (r.terminal && r.jaVivo) irAoChat(r.terminal, pasta, x, this.falhaDaAba);
@@ -317,10 +343,11 @@ export class Epicos {
   }
 
   parar(pasta, epico, cx) {
-    const cwd = this.cwdDaPasta(pasta);
     this.acao(`gestor:${epico}`, cx, async (x) => {
       await depoisDaReconciliacao(epico, x);
-      const r = await pararArvore({ idDoEpico: epico, idDaPasta: pasta, cwd });
+      const e = await this.migrar(this.linhaDe(pasta, epico));
+      const { cwd } = this.ondeDoEpico(e);
+      const r = await pararArvore({ idDoEpico: epico, idDaPasta: pasta, cwd, repos: e.repos ?? [] });
       const voltaram = r.reconciliacao?.ok ? r.reconciliacao.mudancas.length : 0;
       if (r.falhas.length) this.avisar(`Não parou tudo: ${r.falhas.join("; ")}`, true, x);
       else if (!r.reconciliacao?.ok) this.avisar(`A árvore parou, mas o épico não foi reconciliado: ${r.reconciliacao?.erro}`, true, x);
@@ -377,17 +404,19 @@ export class Epicos {
       this.rotulosDaReconciliacao = rot;
       this.reconciliados = new Set();
     }
-    for (const e of epicosParaReconciliar(lista, terms)) {
+    for (const candidato of epicosParaReconciliar(lista, terms)) {
+      // A linha inteira (com `repos` e `pastaGestor`): o candidato só traz o id e a pasta.
+      const e = lista.find((x) => x.id === candidato.id && x.pasta === candidato.pasta) ?? candidato;
       // Com uma ação de gestor (iniciar, parar) em curso, não: ela mesma acerta o épico.
       if (this.reconciliados.has(e.id) || emCurso.has(`gestor:${e.id}`) || reconciliando.has(e.id)) continue;
       this.reconciliados.add(e.id);
-      const cwd = this.cwdDaPasta(e.pasta);
+      const { cwd } = this.ondeDoEpico(e);
       // Iniciar e parar que chegarem no meio esperam esta acabar (`acao`): nunca um gestor nascendo durante ela.
       let acabou = () => {};
       reconciliando.set(e.id, { desde: Date.now(), feito: new Promise((ok) => (acabou = ok)) });
       cx.spawn(async (x) => {
         try {
-          const r = await reconciliarSeNinguemVivo({ idDoEpico: e.id, idDaPasta: e.pasta, cwd });
+          const r = await reconciliarSeNinguemVivo({ idDoEpico: e.id, idDaPasta: e.pasta, cwd, repos: e.repos ?? [] });
           if (!r.ok) this.avisar(`O épico ${e.id} tem ticket andando sem ninguém vivo, e o reconciliar falhou: ${r.erro}`, true, x);
         } finally {
           reconciliando.delete(e.id);
@@ -399,7 +428,7 @@ export class Epicos {
   }
 
   abrirDialogo(modo, extra) {
-    openOverlay({ mod: "jsmd-herdr", kind: "dialog", width: 480, height: modo === "novo-ticket" ? 340 : 320, props: { view: "epicos", modo, ...extra } });
+    openOverlay({ mod: "jsmd-herdr", kind: "dialog", width: modo === "novo-ticket" ? 480 : 520, height: modo === "novo-ticket" ? 340 : 600, props: { view: "epicos", modo, ...extra } });
   }
 
   /** Comandos `epicos.<ação>:<pasta>|<épico>` (o `confirmar` da parada, a paleta e a bancada). */
@@ -413,6 +442,10 @@ export class Epicos {
     else if (acao === "planejar") this.planejar(pasta, epico, cx);
     else if (acao === "parar-ja") this.parar(pasta, epico, cx);
     else if (acao === "parar") this.confirmarParada(pasta, epico, epico);
+    else if (acao === "editar") {
+      const e = this.linhaDe(pasta, epico);
+      this.abrirDialogo("editar-epico", { pasta, epico, titulo: e.titulo || epico });
+    }
   }
 
   render(cx) {
@@ -534,9 +567,13 @@ export class Epicos {
       const ocupado = emCurso.has(`gestor:${e.id}`);
       const recolhido = this.recolhidos.has(e.id);
       const grupos = porEstado(e.tickets);
-      const onde = this.ondeDaPasta(e.pasta, c);
+      const onde = this.ondeDoEpico(e, c);
       const cwd = onde.cwd;
-      const naoPode = motivoParaNaoIniciar(onde, equipeDoMod(e.pasta));
+      const naoPode = motivoParaNaoIniciar(onde, equipeDoMod(e.pasta), e.repos ?? []);
+      // Épico antigo sem repositórios numa pasta que não é repositório (G02): a vista pede para escolher. Sem saber
+      // (o cache não leu a pasta), nada.
+      const ondeDaPasta = (e.repos ?? []).length ? null : this.ondeDaPasta(e.pasta, c);
+      const semRepos = Boolean(ondeDaPasta?.cwd) && reposDaMigracao(ondeDaPasta)?.length === 0;
       // A primeira mensagem espera a pessoa confiar na pasta (o gestor guardado é este).
       const confianca = Boolean(g) && pendentes[e.id]?.terminal === g.address;
       const estGestor = eg.estado === "esperando" || confianca ? "blocked" : estadoNosso(g ? itemDe.get(g.address) : null, g ? { status: eg.status } : null);
@@ -601,7 +638,7 @@ export class Epicos {
       return v_flex().id(`ep-${e.id}`).flex_none().mx(8).mt(6).p(8).gap(6).rounded(8).bg(t.surface).border(1).border_color(t.border)
         .child(h_flex().gap(6).items_center()
           .child(tituloDoEpico(t, e))
-          .child(botao(t, { id: `ep-editar-${e.id}`, icone: "gear", tamanho: 22, dica: "Editar o épico: título e instruções", aoClicar: editar }))
+          .child(botao(t, { id: `ep-editar-${e.id}`, icone: "gear", tamanho: 22, dica: "Editar o épico: título, instruções, repositórios, pasta do gestor, espaço e contexto", aoClicar: editar }))
           .child(botao(t, { id: `ep-recolher-${e.id}`, icone: recolhido ? "chevron-right" : "chevron-down", tamanho: 22,
             dica: recolhido ? "Mostrar os tickets" : "Esconder os tickets",
             aoClicar: (_ev, x) => { recolhido ? this.recolhidos.delete(e.id) : this.recolhidos.add(e.id); x.notify(); } })))
@@ -613,6 +650,9 @@ export class Epicos {
           .when(!pl, (el) => el.child(botaoDoPlanejador))
           .child(botaoDeTexto(t, { id: `ep-novo-ticket-${e.id}`, rotulo: "+ Ticket", dica: `Novo ticket no épico ${e.titulo || e.id} (título e descrição)`,
             aoClicar: () => this.abrirDialogo("novo-ticket", { pasta: e.pasta, epico: e.id, titulo: e.titulo || e.id }) })))
+        .when(semRepos, (el) => el.child(h_flex().id(`ep-sem-repos-${e.id}`).gap(6).items_center().px(6).py(4).rounded(6).bg(t.raised)
+          .child(div().flex_1().min_w(0).text_size(11).text_color(t.blocked).child(`Este épico não tem repositório (${ondeDaPasta?.cwd ?? ""} não é um repositório git): escolha os repositórios do tópico.`))
+          .child(botaoDeTexto(t, { id: `ep-escolher-repos-${e.id}`, rotulo: "Escolher", dica: "Editar o épico: escolher os repositórios do tópico", aoClicar: editar }))))
         .when(semInstrucoes && !faixaDispensada, (el) => el.child(h_flex().id(`ep-sem-instrucoes-${e.id}`).gap(6).items_center().px(6).py(4).rounded(6).bg(t.raised)
           .child(div().flex_1().min_w(0).text_size(11).text_color(t.muted).child("Para planejar, escreva as instruções do épico: o planejador parte delas."))
           .child(botaoDeTexto(t, { id: `ep-instrucoes-${e.id}`, rotulo: "Escrever", dica: "Editar o épico: título e instruções", aoClicar: editar }))
@@ -652,7 +692,10 @@ export class Epicos {
   }
 }
 
-/** O diálogo de novo épico (título e instruções) e de novo ticket (título e descrição, que vai por arquivo). */
+/**
+ * O diálogo de novo épico e de editar o épico (título, instruções, contexto, repositórios, pasta do gestor e espaço;
+ * G02) e de novo ticket (título e descrição, que vai por arquivo).
+ */
 class Dialogo {
   constructor(p, cx) {
     this.modo = p.modo;
@@ -660,32 +703,92 @@ class Dialogo {
     this.pasta = typeof p.pasta === "string" ? p.pasta : null;
     this.epico = typeof p.epico === "string" ? p.epico : null;
     this.editar = this.modo === "editar-epico";
+    this.doEpico = this.modo !== "novo-ticket";
     this.nome = String((this.modo === "novo-ticket" || this.editar ? p.titulo : p.nomeDaPasta) ?? "");
     this.erro = null;
+    this.aviso = null;
     this.gravando = false;
+    // O que veio do programa (editar), para gravar só o que mudou; e a sugestão de repositório da pasta (migração).
+    this.orig = { repos: [], pastaGestor: "", espaco: "", contexto: "" };
+    this.migrar = false;
     if (checking()) return;
     this.titulo = InputState.new({ placeholder: this.modo === "novo-ticket" ? "ex.: Tela de login" : "ex.: Login novo" });
     this.texto = TextareaState.new({ placeholder: this.modo === "novo-ticket" ? "O que fazer, critério de pronto (o trabalhador lê; o gestor não)" : "Instruções para o gestor deste épico (opcional)", rows: 6 });
-    for (const s of [this.titulo, this.texto]) s.on("change", (_ev, c) => c?.notify?.());
+    const estados = [this.titulo, this.texto];
+    if (this.doEpico) {
+      this.contexto = TextareaState.new({ placeholder: "Links, documentos e notas do tópico (opcional; o gestor lê)", rows: 4 });
+      this.repos = TextareaState.new({ placeholder: "Um caminho absoluto por linha, ex.: /home/voce/w/loja", rows: 3 });
+      this.pastaGestor = InputState.new({ placeholder: "Vazio: vale a sugestão abaixo" });
+      this.espaco = InputState.new({ placeholder: "Opcional: o id do espaço do tópico" });
+      estados.push(this.contexto, this.repos, this.pastaGestor, this.espaco);
+      this.onde = this.ondeDaPasta();
+      this.sugestaoRepos = reposDaMigracao(this.onde) ?? [];
+      if (!this.editar && this.sugestaoRepos.length) this.repos.set_value(this.sugestaoRepos.join("\n"));
+    }
+    for (const s of estados) s.on("change", (_ev, c) => c?.notify?.());
     this.foco = cx.focus_handle();
     this.titulo.focus();
     if (this.editar) {
-      // O título vem dos props; as instruções, do programa (o resumo da janela não as traz).
+      // O título vem dos props; o resto, do programa (o resumo da janela não traz as instruções nem o contexto).
       this.titulo.set_value(this.nome);
       this.lendo = true;
       cx.spawn(async (c) => {
         const r = await lerEpicoComInstrucoes({ idDoEpico: this.epico, idDaPasta: this.pasta });
         this.lendo = false;
-        if (r.ok && !this.texto.value()) this.texto.set_value(r.epicos?.[0]?.instrucoes ?? "");
-        else if (!r.ok) this.erro = `Não deu para ler as instruções: ${r.erro ?? "o programa de tickets recusou"}`;
+        if (r.ok) this.preencher(r.epicos?.[0] ?? {});
+        else this.erro = `Não deu para ler as instruções: ${r.erro ?? "o programa de tickets recusou"}`;
         c.notify();
       });
     }
   }
 
+  /** Onde o gestor nasceria pela pasta (sem os repositórios do épico): a base da sugestão. */
+  ondeDaPasta() {
+    try {
+      const c = cena();
+      const daPasta = c.estado.pastas.find((x) => x.id === this.pasta);
+      return ondeNasceOGestor({ pasta: daPasta, espacos: c.espacos, info: c.info, repos: c.repos });
+    } catch {
+      return { cwd: null, repo: null };
+    }
+  }
+
+  preencher(e) {
+    const repos = Array.isArray(e.repos) ? e.repos.filter((x) => typeof x === "string") : [];
+    this.orig = { repos, pastaGestor: String(e.pastaGestor ?? ""), espaco: String(e.espaco ?? ""), contexto: String(e.contexto ?? "") };
+    if (!this.texto.value()) this.texto.set_value(e.instrucoes ?? "");
+    if (!this.contexto.value()) this.contexto.set_value(this.orig.contexto);
+    if (!this.pastaGestor.value()) this.pastaGestor.set_value(this.orig.pastaGestor);
+    if (!this.espaco.value()) this.espaco.set_value(this.orig.espaco);
+    if (!this.repos.value()) {
+      // Épico antigo sem repositórios numa pasta que é repositório: a migração vem proposta no campo (decisão 12 antiga).
+      this.migrar = !repos.length && this.sugestaoRepos.length > 0;
+      this.repos.set_value((this.migrar ? this.sugestaoRepos : repos).join("\n"));
+    }
+  }
+
+  /** Os campos do épico como o programa os quer, ou `{ erro }` (caminho relativo: recusado aqui, sem chamar o programa). */
+  valores() {
+    const { repos, invalidos, demais } = listaDeRepos(String(this.repos?.value() ?? "").split("\n"));
+    if (invalidos.length) return { erro: `Repositório precisa ser caminho absoluto: ${invalidos.join(", ")}` };
+    if (demais) return { erro: `No máximo ${MAX_REPOS} repositórios (são ${repos.length + demais}): tire ${demais}` };
+    const pastaGestor = String(this.pastaGestor?.value() ?? "").trim().replace(/(.)\/+$/, "$1");
+    if (pastaGestor && !pastaGestor.startsWith("/")) return { erro: `A pasta do gestor precisa ser caminho absoluto: ${pastaGestor}` };
+    return { repos, pastaGestor, espaco: String(this.espaco?.value() ?? "").trim(), contexto: String(this.contexto?.value() ?? "").trim() };
+  }
+
+  /** A pasta do gestor que vale com os repositórios digitados (sem a gravada), em palavras. */
+  sugestao() {
+    const v = this.valores();
+    if (v.erro) return "corrija os repositórios para ver onde o gestor nasce";
+    const dados = this.epico ? caminhosDe(appHome()).gestorDoEpico(this.pasta, this.epico) : null;
+    const s = pastaDoGestor({ epico: { repos: v.repos }, onde: this.onde ?? { cwd: null, repo: null }, pastaDeDados: dados, home: home() });
+    if (!s.cwd) return v.repos.length > 1 ? "a pasta de dados do épico (os repositórios não têm raiz comum útil)" : "sem onde: escolha um repositório";
+    return s.cwd === dados ? `a pasta de dados do épico (${s.cwd})` : s.cwd;
+  }
+
   close() {
-    this.titulo?.release?.();
-    this.texto?.release?.();
+    for (const s of [this.titulo, this.texto, this.contexto, this.repos, this.pastaGestor, this.espaco]) s?.release?.();
   }
 
   fechar() {
@@ -696,15 +799,22 @@ class Dialogo {
   gravar(cx) {
     const titulo = this.titulo?.value().trim() ?? "";
     if (!titulo || this.gravando || !this.pasta) return;
+    const v = this.doEpico ? this.valores() : null;
+    if (v?.erro) {
+      this.erro = v.erro;
+      cx.notify();
+      return;
+    }
     this.gravando = true;
     this.erro = null;
+    this.aviso = null;
     cx.notify();
     cx.spawn(async (c) => {
       const texto = this.texto.value();
-      const r = this.editar ? await this.salvarEdicao(titulo, texto)
+      const r = this.editar ? await this.salvarEdicao(titulo, texto, v)
         : this.modo === "novo-ticket"
           ? await novoTicket({ idDoEpico: this.epico, idDaPasta: this.pasta, titulo, descricao: texto })
-          : await novoEpico({ idDaPasta: this.pasta, titulo, instrucoes: texto });
+          : await novoEpico({ idDaPasta: this.pasta, titulo, instrucoes: texto, repos: v.repos, espaco: v.espaco, pastaGestor: v.pastaGestor, contexto: v.contexto });
       this.gravando = false;
       if (!r.ok) {
         this.erro = r.erro ?? "o programa de tickets recusou";
@@ -712,18 +822,50 @@ class Dialogo {
         return;
       }
       run("jsmd-herdr.epicos.atualizar");
+      if (r.avisos?.length) {
+        // Tirar um repositório que um ticket usa: o ticket fica como está (decisão do usuário); a pessoa vê quais.
+        this.aviso = `Gravado. Os tickets ${r.avisos.join(", ")} usam um repositório que saiu da lista e ficaram como estavam.`;
+        c.notify();
+        return;
+      }
       this.fechar();
     });
   }
 
-  /** Editar: o título só se mudou, depois as instruções (vazio tira). Devolve a primeira recusa, ou ok. */
-  async salvarEdicao(titulo, texto) {
+  /**
+   * Editar: o título só se mudou; os repositórios, a pasta do gestor e o espaço (`configurar`) e o contexto só se
+   * mudaram; as instruções sempre (vazio tira). Devolve a primeira recusa, ou ok (com os `avisos` do configurar).
+   */
+  async salvarEdicao(titulo, texto, v) {
     const alvo = { idDoEpico: this.epico, idDaPasta: this.pasta };
     if (titulo !== this.nome.trim()) {
       const r = await definirTituloDoEpico({ ...alvo, titulo });
       if (!r.ok) return r;
+      this.nome = titulo;
     }
-    return definirInstrucoesDoEpico({ ...alvo, instrucoes: texto });
+    const cfg = {};
+    const iguais = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    if (!iguais(v.repos, this.orig.repos)) {
+      if (this.migrar && iguais(v.repos, this.sugestaoRepos)) cfg.reposSeVazio = v.repos;
+      else cfg.repos = v.repos;
+    }
+    if (v.pastaGestor !== this.orig.pastaGestor) cfg.pastaGestor = v.pastaGestor;
+    if (v.espaco !== this.orig.espaco) cfg.espaco = v.espaco;
+    let avisos = [];
+    if (Object.keys(cfg).length) {
+      const r = await configurarEpico({ ...alvo, ...cfg });
+      if (!r.ok) return r;
+      avisos = Array.isArray(r.avisos) ? r.avisos : [];
+      this.orig = { ...this.orig, repos: Array.isArray(r.repos) ? r.repos : v.repos, pastaGestor: v.pastaGestor, espaco: v.espaco };
+      this.migrar = false;
+    }
+    if (v.contexto !== this.orig.contexto) {
+      const r = await definirContextoDoEpico({ ...alvo, contexto: v.contexto });
+      if (!r.ok) return r;
+      this.orig = { ...this.orig, contexto: v.contexto };
+    }
+    const r = await definirInstrucoesDoEpico({ ...alvo, instrucoes: texto });
+    return r.ok ? { ...r, avisos } : r;
   }
 
   render(cx) {
@@ -731,10 +873,12 @@ class Dialogo {
     const ticket = this.modo === "novo-ticket";
     const editar = this.editar;
     const pronto = Boolean(this.titulo?.value().trim()) && Boolean(this.pasta) && (!ticket || Boolean(this.epico)) && (!editar || (Boolean(this.epico) && !this.lendo));
-    const campo = (estado, id, alto = false) => (estado
-      ? (alto ? Textarea : Input).new(estado).id(id).when(alto, (el) => el.h(120)).when(!alto, (el) => el.h(30)).px(8).rounded(6).border(1).border_color(t.border).bg(t.input)
+    const campo = (estado, id, alto = 0) => (estado
+      ? (alto ? Textarea : Input).new(estado).id(id).when(Boolean(alto), (el) => el.h(alto)).when(!alto, (el) => el.h(30)).px(8).rounded(6).border(1).border_color(t.border).bg(t.input)
         .text_size(12.5).text_color(t.foreground)
       : div().id(id).h(30));
+    const dica = (id, texto) => div().id(id).text_size(11).text_color(t.dim).child(texto);
+    const doEpico = this.doEpico;
     return v_flex().id("ep-dialogo").size_full().min_h(0).p(16).gap(10).bg(t.popover).text_color(t.foreground)
       .when(Boolean(this.foco), (el) => el.track_focus(this.foco))
       .on_key_down((e, c) => {
@@ -742,18 +886,25 @@ class Dialogo {
         c.stop_propagation();
         this.fechar();
       })
-      .child(div().text_size(14).font_weight(700).child(editar ? `Editar o épico "${this.nome}"` : ticket ? `Novo ticket em "${this.nome}"` : `Novo épico na pasta ${this.nome}`))
-      .child(campoDoFormulario(t, "Título", campo(this.titulo, "ep-campo-titulo")))
-      .child(campoDoFormulario(t, ticket ? "Descrição (vai por arquivo; só o trabalhador a lê)" : editar ? "Instruções do épico (o gestor e o planejador as leem; vazio tira)" : "Instruções do épico (o gestor as lê; dá para mudar depois pelo lápis do épico)", campo(this.texto, "ep-campo-texto", true)))
-      .when(Boolean(this.erro), (el) => el.child(div().id("ep-dialogo-erro").text_size(12).text_color(t.blocked).child(this.erro ?? "")))
-      .child(div().flex_1())
-      .child(h_flex().justify_end().gap(8)
-        .child(botaoDeTexto(t, { id: "ep-cancelar", rotulo: "Cancelar", dica: editar ? "Fechar sem salvar (Esc)" : "Fechar sem criar (Esc)", aoClicar: () => this.fechar() }))
+      .child(div().flex_none().text_size(14).font_weight(700).child(editar ? `Editar o épico "${this.nome}"` : ticket ? `Novo ticket em "${this.nome}"` : `Novo épico na pasta ${this.nome}`))
+      // O corpo rola (o diálogo do épico tem seis campos); o título e os botões ficam fixos.
+      .child(v_flex().id("ep-dialogo-corpo").flex_1().min_h(0).gap(10).overflow_y_scrollbar()
+        .child(campoDoFormulario(t, "Título", campo(this.titulo, "ep-campo-titulo")))
+        .child(campoDoFormulario(t, ticket ? "Descrição (vai por arquivo; só o trabalhador a lê)" : editar ? "Instruções do épico (o gestor e o planejador as leem; vazio tira)" : "Instruções do épico (o gestor as lê; dá para mudar depois pelo lápis do épico)", campo(this.texto, "ep-campo-texto", doEpico ? 72 : 120)))
+        .when(doEpico, (el) => el
+          .child(campoDoFormulario(t, "Contexto (links, documentos e notas do tópico; opcional)", campo(this.contexto, "ep-campo-contexto", 60)))
+          .child(campoDoFormulario(t, "Repositórios do tópico (um caminho absoluto por linha)", campo(this.repos, "ep-campo-repos", 60)))
+          .child(campoDoFormulario(t, "Pasta do gestor (opcional)", campo(this.pastaGestor, "ep-campo-pasta-gestor")))
+          .child(dica("ep-sugestao-pasta-gestor", this.titulo ? `Vazio, o gestor nasce em: ${this.sugestao()}` : ""))
+          .child(campoDoFormulario(t, "Espaço (opcional)", campo(this.espaco, "ep-campo-espaco")))))
+      .when(Boolean(this.aviso), (el) => el.child(div().id("ep-dialogo-aviso").flex_none().text_size(12).text_color(t.muted).child(this.aviso ?? "")))
+      .when(Boolean(this.erro), (el) => el.child(div().id("ep-dialogo-erro").flex_none().text_size(12).text_color(t.blocked).child(this.erro ?? "")))
+      .child(h_flex().flex_none().justify_end().gap(8)
+        .child(botaoDeTexto(t, { id: "ep-cancelar", rotulo: this.aviso ? "Fechar" : "Cancelar", dica: editar ? "Fechar sem salvar (Esc)" : "Fechar sem criar (Esc)", aoClicar: () => this.fechar() }))
         .child(botaoDeTexto(t, { id: "ep-criar", rotulo: this.gravando ? (editar ? "Salvando…" : "Criando…") : editar ? "Salvar" : ticket ? "Criar ticket" : "Criar épico", primario: true, ativo: pronto && !this.gravando,
-          dica: !pronto ? (this.lendo ? "Lendo as instruções…" : "Dê um título antes") : editar ? "Gravar pelo programa de tickets" : "Criar pelo programa de tickets", aoClicar: (_e, c) => this.gravar(c) })));
+          dica: !pronto ? (this.lendo ? "Lendo o épico…" : "Dê um título antes") : editar ? "Gravar pelo programa de tickets" : "Criar pelo programa de tickets", aoClicar: (_e, c) => this.gravar(c) })));
   }
 }
-
 /**
  * O diálogo de uma proposta do planejador (M7): o texto inteiro e as dependências, lidos do programa de tickets ao
  * abrir; só depois de vê-los, Aprovar (vira ticket "a fazer", origem planejador) ou Descartar. Uma por vez: não há

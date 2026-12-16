@@ -13,7 +13,7 @@ import { barraEscondida } from "./borda.js";
 import { abrirMenuNovo } from "./novo.js";
 import {
   abrirCaptura, abrirConfiguracoes, abrirDialogoDaPasta, abrirMenuDaAba, assentarEspacoNovo, cena, filaDoEscopo, focarTerminal, irParaEscopo,
-  agentesComConfianca, manterEscopo, migrarSePreciso, pastaDoItem, novoEspaco, pedirRepos, reconciliarFila, sincronizarGuardados,
+  agentesComConfianca, manterChaves, manterEscopo, migrarSePreciso, pastaDoItem, novoEspaco, pedirRepos, reconciliarFila, sincronizarGuardados,
 } from "./estado.js";
 import { efeitoDoArrasto, lerAlvo, passouLimiar, realceDoArrasto } from "../lib/arrasto.js";
 import { linhaDeQuedaVertical } from "./pecas-barra.js";
@@ -27,7 +27,8 @@ import { precisaConfirmar, textoDaConfirmacao } from "../lib/fechar.js";
 import { agenteDaAba, dadosDaAba, estadoDaAba, nomeDaAba, painelDaAba } from "../lib/arvore.js";
 import { fixadasPrimeiro, fixadosDe } from "../lib/fixar.js";
 import { MAX_NOME, nomeComPrograma, nomeCurto } from "../lib/nome.js";
-import { colunasDoLado, filhoAtivo, modsForaDaArea, janelasDoLayout, noDoLayout, todasAsJanelas, visivel } from "../lib/janela.js";
+import { programaDe } from "../lib/agentes-proprios-do-mod.js";
+import { colunasDoLado, filhoAtivo, modsForaDaArea, janelasDoLayout, janelasLigadas, lerDesligadas, CHAVE_DA_ORDEM, noDoLayout, todasAsJanelas, visivel } from "../lib/janela.js";
 import { registro } from "../lib/registro.js";
 import { vigiarConfianca } from "../lib/confianca-do-mod.js";
 
@@ -80,8 +81,8 @@ const botoesDoLado = () => {
  */
 export function mostrarJanela(id) {
   const l = layout();
-  // A tecla de uma janela de plugin que saiu (ficou no keys.json) não faz nada.
-  if (!janelasDoLayout(l, todasAsJanelas(registro().janelas)).some((j) => j.id === id)) return;
+  // A tecla de uma janela de plugin que saiu (ficou no keys.json) ou de uma janela desligada não faz nada.
+  if (!janelasLigadas(janelasDoLayout(l, todasAsJanelas(registro().janelas)), lerDesligadas(shared(CHAVE_DA_ORDEM))).some((j) => j.id === id)) return;
   if (visivel(l, "painel") && filhoAtivo(l, "janelas") === id) return run("layout.hide", { id: "painel" });
   run("layout.show", { id: "painel" });
   run("layout.select", { stack: "janelas", child: id });
@@ -123,6 +124,7 @@ export class Topo {
     manterEscopo(c, this.memoria);
     assentarEspacoNovo(c);
     this.snapshotsEspacos = sincronizarGuardados(c, this.snapshotsEspacos ?? []);
+    manterChaves(c); // depois dos guardados: relê o que eles gravaram
     this.seguirFoco();
     const ags = agents() ?? [];
     const abasGuardadas = new Set();
@@ -284,7 +286,8 @@ export class Topo {
       // A fixada fica só com o ícone (e a marca de estado) e expande com o mouse em cima: nome e ×.
       const compacta = a.fixada && (this.sob !== a.id || arrastando);
       const mostraX = (a.ativa || this.sob === a.id) && !arrastando;
-      const base = nomeComPrograma(a.nome, a.programa, a.fixada ? "fixada" : null);
+      const programa = programaDe(a.programa, a.terminal);
+      const base = nomeComPrograma(a.nome, programa, a.fixada ? "fixada" : null);
       const dica = a.pasta ? `${base} — ${a.pasta} (arraste para reordenar)` : `${base} (arraste para reordenar)`;
       const linha = realceAba?.tipo === "linha" && realceAba.alvo === chave ? realceAba.lado : null;
       const el = h_flex().id(`aba-${a.id}`).relative().h(28).px(9).gap(6).rounded(14).items_center().flex_none().text_size(12.8).cursor_pointer()
@@ -318,7 +321,7 @@ export class Topo {
         })
         .when(Boolean(linha), (e) => e.child(linhaDeQuedaVertical(t, `queda-aba-${a.id}`, linha)))
         .when(Boolean(a.estado), (e) => e.child(marcaDeEstado(t, a.estado)))
-        .child(iconeDoPrograma(t, a.programa, 14));
+        .child(iconeDoPrograma(t, programa, 14));
       if (compacta) return el;
       el.child(div().max_w(160).truncate().child(nomeCurto(a.nome, MAX_NOME.aba)));
       // Reserva o lugar do × para o hover e a seleção não moverem as abas vizinhas.

@@ -29,7 +29,7 @@ function kiro(esperaMs) {
     });
   };
   try {
-    p = spawn(bin, ["acp"], { stdio: ["pipe", "pipe", "ignore"], detached: true });
+    p = spawn(bin, ["acp"], { stdio: ["pipe", "pipe", "pipe"], detached: true });
   } catch {
     return fim({ ausente: "kiro-cli" });
   }
@@ -41,8 +41,14 @@ function kiro(esperaMs) {
   // (`lib/contas/comando.js`). 126: achou, mas não pôde rodar (permissão): erro próprio, que a pessoa resolve.
   p.once("close", (codigo) => fim(codigo === 127 ? { ausente: "kiro-cli" }
     : codigo === 126 ? { erro: "não pôde rodar o kiro-cli (126: sem permissão de execução?)" }
-      : { erro: `o kiro-cli saiu (${codigo}) sem responder` }));
+      : { erro: motivo() ? `o kiro-cli saiu (${codigo}): ${motivo()}` : `o kiro-cli saiu (${codigo}) sem responder` }));
   p.stdin.on("error", () => {});
+  // O stderr só serve para dizer por que ele saiu: guarda o começo e mostra a primeira linha não vazia.
+  let err = "";
+  const motivo = () => err.split("\n").map((l) => l.trim()).find(Boolean)?.slice(0, 100) ?? "";
+  p.stderr.on("data", (b) => {
+    if (err.length < 2000) err += b.toString("utf8");
+  });
   let buf = "";
   p.stdout.on("data", (b) => {
     buf += b.toString("utf8");

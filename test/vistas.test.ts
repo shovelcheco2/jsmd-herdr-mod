@@ -1,11 +1,15 @@
 // Monta cada vista do mod com os calços (o `herdr-app check` só carrega a rota sem props) e cobra de todas o
 // orçamento da seção 4.1 do plano: parada, à mostra ou escondida, nenhuma vista chama processo, lê arquivo, vigia
 // pasta ou publica em `shared`, e nenhum timer é mais rápido que 1 s. Vista nova entra em VISTAS e já é cobrada.
+// Exceção: a vigia dos limites de 5 min da barra (HERDR-100) lê o uso mesmo escondida; aqui os limiares ficam
+// desligados, e o custo dela é cobrado em test/vistas/limites.test.ts.
 import { beforeEach, describe, expect, it } from "vitest";
 import JsmdHerdr, { VISTAS, vistasInstaladas } from "../mod/jsmd-herdr/main.js";
 import { criarPeriodico } from "../mod/jsmd-herdr/lib/periodico.js";
 import { criarPresenca } from "../mod/jsmd-herdr/lib/presenca.js";
 import { vigias } from "../mod/jsmd-herdr/lib/vigias-do-mod.js";
+import { zerarLimites } from "../mod/jsmd-herdr/lib/limites-do-mod.js";
+import { leitorDasContas } from "../mod/jsmd-herdr/lib/contas-do-mod.js";
 import { achar, clicar, texto } from "./calco/gpui-kit.js";
 import { CORES_DO_TEMA, comandar, contagem, definirChecando, definirJanela, exec, fx, vigiasPendentes, zerar } from "./calco/herdr.js";
 import { montar } from "./calco/montar.ts";
@@ -24,6 +28,8 @@ import { cena } from "./vistas/cena.ts";
 
 beforeEach(() => {
   zerar();
+  zerarLimites();
+  leitorDasContas.zerar();
   cena();
 });
 
@@ -56,6 +62,8 @@ describe.each(Object.keys(vistasInstaladas()))("vista %s", (nome) => {
     // As vistas sem evento (dado que só se lê perguntando) leem periodicamente só à mostra E com a janela ativa:
     // para elas, a parte "à mostra" roda com a janela inativa.
     const semEvento = SEM_EVENTO.has(nome);
+    const cfg = fx.compartilhado["jsmd-herdr.contas.config"] ?? {};
+    fx.compartilhado["jsmd-herdr.contas.config"] = { ...cfg, avisos: { desligados: [80, 90, 95] } };
     const m = montar(JsmdHerdr, { props: { view: nome } });
     const inativa = () => void (semEvento && definirJanela({ active: false }));
     inativa();

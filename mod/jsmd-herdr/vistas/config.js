@@ -6,7 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, commands, exec, home, layout, props, readTextFile, run, settings, shared, theme, themes, layouts, window, writeTextFile } from "herdr";
-import { filhoAtivo, janelasDoLayout, noDoLayout, todasAsJanelas } from "../lib/janela.js";
+import { CHAVE_DA_ORDEM, SEMPRE_LIGADAS, filhoAtivo, janelasDoLayout, janelasLigadas, lerDesligadas, noDoLayout, todasAsJanelas, valorDasJanelas } from "../lib/janela.js";
 import { registro } from "../lib/registro.js";
 import { moverPasta } from "../lib/pastas.js";
 import {
@@ -20,21 +20,35 @@ import { abrirDialogoDaPasta, cena, mudarPastas } from "./estado.js";
 import { coresDaAmostra, linhaDeEscolha, nomesDoTemaAtual, nota, resumoDasRegras, subtitulo, tituloDaSecao } from "./pecas-config.js";
 import { blocoDePasta, botao, botaoDeTexto, icone, segurar } from "./ui.js";
 import { corpoContas, criarEstadoDeContas, soltarEstadoDeContas } from "./config-contas.js";
-import { corpoGestor, criarEstadoDoGestor, soltarEstadoDoGestor } from "./config-gestor.js";
+import { corpoProprios, criarEstadoDosProprios, soltarEstadoDosProprios } from "./config-proprios.js";
 import { corpoPlugins, criarEstadoDePlugins, soltarEstadoDePlugins } from "./config-plugins.js";
 
-/** As seções, na ordem da navegação. `icone` é um arquivo de `icones/`. */
+/** As seções do núcleo, na ordem da navegação (`posicao`). `icone` é um arquivo de `icones/`. */
 export const SECOES = [
-  { id: "aparencia", nome: "Aparência", icone: "image", dica: "Tema e layout" },
-  { id: "pastas", nome: "Pastas", icone: "folder", dica: "Criar, editar e ordenar as pastas" },
-  { id: "teclas", nome: "Teclas", icone: "tool", dica: "Atalhos de teclado (keys.json)" },
-  { id: "painel", nome: "Painel", icone: "split", dica: "O painel da direita: que janela mostrar e se fica à mostra" },
-  { id: "editor", nome: "Editor externo", icone: "link", dica: "O programa que abre arquivos fora do jsmd-herdr: padrão, comando personalizado e teste" },
-  { id: "contas", nome: "Agentes", icone: "sliders", dica: "Provedores da vista Agentes: ordem, fonte, quotas manuais e barras" },
-  { id: "gestor", nome: "Gestor e equipe", icone: "send", dica: "Por pasta: provedores liberados, gestor, trabalhadores, limites, instruções e a prévia das orientações" },
-  { id: "plugins", nome: "Plugins", icone: "plugins", dica: "Instalar, atualizar e remover plugins opcionais" },
-  { id: "herdr", nome: "Herdr", icone: "gear", dica: "Configurações e ajuda do próprio herdr" },
+  { id: "aparencia", nome: "Aparência", icone: "image", dica: "Tema e layout", posicao: 10 },
+  { id: "pastas", nome: "Pastas", icone: "folder", dica: "Criar, editar e ordenar as pastas", posicao: 20 },
+  { id: "teclas", nome: "Teclas", icone: "tool", dica: "Atalhos de teclado (keys.json)", posicao: 30 },
+  { id: "painel", nome: "Painel", icone: "split", dica: "O painel da direita: que janela mostrar e se fica à mostra", posicao: 40 },
+  { id: "editor", nome: "Editor externo", icone: "link", dica: "O programa que abre arquivos fora do jsmd-herdr: padrão, comando personalizado e teste", posicao: 50 },
+  { id: "contas", nome: "Agentes", icone: "sliders", dica: "Provedores da vista Agentes: ordem, fonte, quotas manuais e barras", posicao: 60 },
+  { id: "proprios", nome: "Agentes próprios", icone: "image", dica: "Programa com outra conta (ex.: o claude da empresa): nome e o selo da empresa no ícone", posicao: 80 },
+  { id: "plugins", nome: "Plugins", icone: "plugins", dica: "Instalar, atualizar e remover plugins opcionais", posicao: 90 },
+  { id: "herdr", nome: "Herdr", icone: "gear", dica: "Configurações e ajuda do próprio herdr", posicao: 100 },
 ];
+
+const IDS_DO_NUCLEO = new Set(SECOES.map((s) => s.id));
+
+/** As seções da navegação: as do núcleo mais as registradas por plugins (`config.secoes`), ordenadas por `posicao`. */
+export function todasAsSecoes() {
+  const extras = registro().config.secoes.filter((s) => !IDS_DO_NUCLEO.has(s.id));
+  if (!extras.length) return SECOES;
+  return [...SECOES, ...extras]
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => a.s.posicao - b.s.posicao || a.i - b.i)
+    .map((x) => x.s);
+}
+
+const secaoDePlugin = (id) => (!IDS_DO_NUCLEO.has(id) ? registro().config.secoes.find((s) => s.id === id) ?? null : null);
 
 const SO_MODIFICADOR = new Set(["shift", "control", "ctrl", "alt", "cmd", "platform", "fn", "super", "meta"]);
 
@@ -43,13 +57,15 @@ export const caminhoDoKeys = () => `${appHome()}/keys.json`;
 export class Config {
   init(p, cx) {
     const dado = p ?? props() ?? {};
-    this.secao = SECOES.some((s) => s.id === dado.secao) ? dado.secao : SECOES[0].id;
+    this.secao = todasAsSecoes().some((s) => s.id === dado.secao) ? dado.secao : SECOES[0].id;
     this.overlay = dado.overlay;
     this.teclas = null; // o estado da seção Teclas, criado ao entrar nela
     this.contas = null; // o estado da seção Contas (os campos de quota), idem
-    this.gestor = null; // o estado da seção Gestor e equipe (campos, épicos lidos, prévia), idem
+    this.proprios = null; // o estado da seção Agentes próprios (o formulário), idem
     this.editorExt = null; // o estado da seção Editor externo (o campo do comando e o resultado do teste), idem
     this.plugins = null; // o estado do gerenciador (a listagem, o plano, a busca), idem: só lê com a seção à mostra
+    this.estadosDePlugin = new Map(); // id da seção de plugin -> estado criado ao entrar (solto no close)
+    this.errosDePlugin = new Map(); // id da seção de plugin -> mensagem se criar() falhou
     // O foco da raiz (para o Esc chegar antes de a pessoa clicar em algo) nasce aqui: no `render` a plataforma recusa.
     this.foco = checking() ? null : cx.focus_handle();
     this.entrar(cx); // a seção de abertura prepara o que precisa (Teclas lê o keys.json; Contas cria os campos)
@@ -58,9 +74,18 @@ export class Config {
   close() {
     for (const e of this.teclas ? [this.teclas.busca, this.teclas.inTecla, this.teclas.inAcao] : []) e.release?.();
     soltarEstadoDeContas(this.contas);
-    soltarEstadoDoGestor(this.gestor);
+    soltarEstadoDosProprios(this.proprios);
     soltarEstadoDePlugins(this.plugins);
     this.editorExt?.comando.release?.();
+    for (const [id, estado] of this.estadosDePlugin) {
+      const extra = secaoDePlugin(id);
+      try {
+        extra?.soltar?.(estado);
+      } catch {
+        // erro ao soltar uma seção de plugin não impede liberar as demais
+      }
+    }
+    this.estadosDePlugin.clear();
   }
 
   fechar() {
@@ -69,6 +94,7 @@ export class Config {
   }
 
   ir(secao, cx) {
+    if (!todasAsSecoes().some((s) => s.id === secao)) return;
     this.secao = secao;
     this.entrar(cx);
     cx.notify();
@@ -76,8 +102,23 @@ export class Config {
 
   /** O que a seção precisa ao abrir: só a Teclas lê (o `keys.json`), e só uma vez por abertura do diálogo. */
   entrar(cx) {
+    const extra = secaoDePlugin(this.secao);
+    if (extra) {
+      if (!checking() && !this.estadosDePlugin.has(extra.id) && !this.errosDePlugin.has(extra.id)) {
+        if (extra.criar) {
+          try {
+            this.estadosDePlugin.set(extra.id, extra.criar(cx));
+          } catch (e) {
+            this.errosDePlugin.set(extra.id, e instanceof Error ? e.message : String(e));
+          }
+        } else {
+          this.estadosDePlugin.set(extra.id, null);
+        }
+      }
+      return;
+    }
     if (this.secao === "contas" && !this.contas && !checking()) this.contas = criarEstadoDeContas();
-    if (this.secao === "gestor" && !this.gestor && !checking()) this.gestor = criarEstadoDoGestor(cx);
+    if (this.secao === "proprios" && !this.proprios && !checking()) this.proprios = criarEstadoDosProprios();
     if (this.secao === "plugins" && !this.plugins && !checking()) this.plugins = criarEstadoDePlugins(cx);
     if (this.secao === "editor" && !this.editorExt && !checking()) {
       const comando = InputState.new({ placeholder: "ex.: /opt/editor/bin/editor {file}  ou  code -r {file}" });
@@ -213,17 +254,48 @@ export class Config {
 
   render(cx) {
     const t = theme();
+    const lista = todasAsSecoes();
+    const atual = lista.find((s) => s.id === this.secao) ?? lista[0];
     const nav = v_flex().id("nav").w(190).h_full().flex_none().p(8).gap(2).bg(t.chrome).border_r(1).border_color(t.border)
       .child(div().px(8).h(30).flex_none().flex().items_center().text_size(13).font_weight(700).text_color(t.foreground).child("Configurações"))
-      .children(SECOES.map((s) => this.itemDaNavegacao(t, s, cx)));
-    const corpo = v_flex().id("corpo").flex_1().min_w(0).h_full().p(18).gap(12).overflow_y_scroll().child(this[`corpo${(this.secao[0].toUpperCase() + this.secao.slice(1))}`](t, cx));
+      .children(lista.map((s) => this.itemDaNavegacao(t, s, cx)));
+    const corpo = v_flex().id("corpo").flex_1().min_w(0).h_full().p(18).gap(12).overflow_y_scroll().child(this.corpoAtual(t, cx));
     return v_flex().id("config").size_full().min_h(0).bg(t.popover).text_color(t.foreground)
       .when(Boolean(this.teclas?.handle ?? this.foco), (el) => el.track_focus(this.teclas?.handle ?? this.foco).tab_index(0))
       .on_key_down((ev, c) => this.teclaPressionada(ev, c))
       .child(h_flex().h(40).flex_none().px(14).items_center().gap(8).border_b(1).border_color(t.border)
-        .child(div().flex_1().text_size(13).font_weight(700).child(`jsmd-herdr: ${SECOES.find((s) => s.id === this.secao).nome}`))
+        .child(div().flex_1().text_size(13).font_weight(700).child(`jsmd-herdr: ${atual.nome}`))
         .child(botao(t, { id: "close", icone: "close", dica: "Fechar (Esc)", aoClicar: () => this.fechar() })))
       .child(h_flex().flex_1().min_h(0).child(nav).child(corpo));
+  }
+
+  corpoAtual(t, cx) {
+    const extra = secaoDePlugin(this.secao);
+    if (extra) return this.corpoDePlugin(t, extra, cx);
+    const metodo = `corpo${this.secao[0].toUpperCase() + this.secao.slice(1)}`;
+    return typeof this[metodo] === "function" ? this[metodo](t, cx) : this.corpoAparencia(t, cx);
+  }
+
+  corpoDePlugin(t, s, cx) {
+    const erroCriar = this.errosDePlugin.get(s.id);
+    if (erroCriar) {
+      return v_flex().gap(8)
+        .child(tituloDaSecao(t, s.nome, s.dica))
+        .child(nota(t, `erro-secao-${s.id}`, `Não foi possível abrir esta seção (${s.plugin}): ${erroCriar}`));
+    }
+    const estado = this.estadosDePlugin.has(s.id) ? this.estadosDePlugin.get(s.id) : null;
+    try {
+      const el = s.render(t, estado, cx, { irPara: (secao, c) => this.ir(secao, c) });
+      if (el != null) return el;
+      return v_flex().gap(8)
+        .child(tituloDaSecao(t, s.nome, s.dica))
+        .child(nota(t, `vazio-secao-${s.id}`, "Nada a mostrar nesta seção."));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return v_flex().gap(8)
+        .child(tituloDaSecao(t, s.nome, s.dica))
+        .child(nota(t, `erro-secao-${s.id}`, `Erro ao desenhar esta seção (${s.plugin}): ${msg}`));
+    }
   }
 
   itemDaNavegacao(t, s, cx) {
@@ -299,9 +371,28 @@ export class Config {
     // O herdr lembra sozinho, por layout, o que está escondido e o filho do stack: aqui se age no layout na hora e se
     // marca o que ele diz agora.
     const l = layout();
-    const janelas = janelasDoLayout(l, todasAsJanelas(registro().janelas));
+    const todas = janelasDoLayout(l, todasAsJanelas(registro().janelas));
+    const desligadas = lerDesligadas(shared(CHAVE_DA_ORDEM));
+    const janelas = janelasLigadas(todas, desligadas);
     const mostrada = filhoAtivo(l, "janelas") ?? janelas[0]?.id;
     const visivel = !noDoLayout(l, "painel")?.hidden;
+    // Desligar a janela à mostra passa o painel para Arquivos; a escolha dura junto da ordem (`lib/janela.js`).
+    const alternar = (j) => {
+      const nova = desligadas.includes(j.id) ? desligadas.filter((id) => id !== j.id) : [...desligadas, j.id];
+      publicar(CHAVE_DA_ORDEM, valorDasJanelas(shared(CHAVE_DA_ORDEM), { desligadas: nova }));
+      if (nova.includes(j.id) && mostrada === j.id) run("layout.select", { stack: "janelas", child: "arquivos" });
+    };
+    const liga = (j) => {
+      const fixa = SEMPRE_LIGADAS.includes(j.id);
+      const off = desligadas.includes(j.id);
+      return linhaDeEscolha(t, {
+        id: `liga-${j.id}`, nome: off ? `${j.nome} · desligada` : j.nome, marcada: !off, rotuloMarca: fixa ? "sempre" : "ligada",
+        dica: fixa ? `${j.nome} sempre aparece no painel: não dá para desligar`
+          : off ? `Ligar a janela ${j.nome}: volta à faixa e à lista do painel` : `Desligar a janela ${j.nome}: some da faixa e da lista do painel`,
+        antes: svg(icone(j.icone)).size(14).flex_none().text_color(t.muted),
+        aoClicar: fixa ? () => {} : () => alternar(j),
+      });
+    };
     return v_flex().gap(8)
       .child(tituloDaSecao(t, "Painel", `O painel da direita (${janelas.map((j) => j.nome).join(", ")}). O herdr lembra o que você deixou.`))
       .child(subtitulo(t, "Janela"))
@@ -310,6 +401,8 @@ export class Config {
         antes: svg(icone(j.icone)).size(14).flex_none().text_color(t.muted),
         aoClicar: () => (run("layout.show", { id: "painel" }), run("layout.select", { stack: "janelas", child: j.id })),
       }))))
+      .child(subtitulo(t, "Janelas que aparecem"))
+      .child(v_flex().id("janelas-ligadas").gap(4).children(todas.map(liga)))
       .child(subtitulo(t, "Visível"))
       .child(v_flex().id("visibilidade").gap(4)
         .child(linhaDeEscolha(t, {
@@ -371,10 +464,10 @@ export class Config {
     return corpoContas(t, this.contas);
   }
 
-  // --- Gestor e equipe (vistas/config-gestor.js) ---
+  // --- Agentes próprios (vistas/config-proprios.js) ---
 
-  corpoGestor(t, cx) {
-    return corpoGestor(t, this.gestor, cx, { irPara: (secao, c) => this.ir(secao, c) });
+  corpoProprios(t) {
+    return corpoProprios(t, this.proprios);
   }
 
   // --- Herdr ---

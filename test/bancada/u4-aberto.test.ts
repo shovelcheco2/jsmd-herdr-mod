@@ -75,7 +75,7 @@ it.skipIf(!temBancadaDeJanela())("guardar aba, espaço guardado ao fechar a últ
     expect((await j.status()).errors).toEqual([]);
 
     // 2. a última aba da api fecha: o herdr fecha o espaço e o mod o guarda; o clique o reabre
-    const chaveApi = chaveDoEspaco({ folder: api, machine: null });
+    const chaveApi = chaveDoEspaco(await espaco("api"));
     await j.fazer("tab.close", { id: (await espaco("api")).tabs[0].id, confirmed: true });
     await expect.poll(async () => Boolean(await espaco("api")), { timeout: 5000 }).toBe(false);
     await expect.poll(() => (guardado(j!)["jsmd-herdr.pastas"]?.guardados ?? []).map((g: any) => g.chave), { timeout: 5000 }).toEqual([chaveApi]);
@@ -93,7 +93,7 @@ it.skipIf(!temBancadaDeJanela())("guardar aba, espaço guardado ao fechar a últ
       await dorme(800);
       await j.captura(join(capturas, "u4-menu-agente.png"));
       await j.clicarEm(P.arquivarX, P.arquivarY);
-      const chaveLoja = chaveDoEspaco({ folder: loja, machine: null });
+      const chaveLoja = chaveDoEspaco(await espaco("loja"));
       await expect.poll(() => guardado(j!)["jsmd-herdr.arquivadas"]?.porEspaco?.[chaveLoja], { timeout: 5000 })
         .toMatchObject([{ programa: "claude", id: "sessao-u4-a", titulo: "[U4-A] Um" }]);
       await expect.poll(async () => (await espaco("loja")).tabs.length, { timeout: 5000 }).toBe(1);

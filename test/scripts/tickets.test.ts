@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import * as modelo from "../../mod/jsmd-herdr/lib/epico.js";
+import * as modelo from "../../mod/jsmd-herdr/plugins/fluxo/epico.js";
 
 const { escrever, ler, novoEpico, novoTicket } = modelo as any;
-const SCRIPT = join(import.meta.dirname, "../../mod/jsmd-herdr/scripts/tickets.mjs");
+const SCRIPT = join(import.meta.dirname, "../../mod/jsmd-herdr/plugins/fluxo/tickets.mjs");
 const execFileP = promisify(execFile);
 const RAIZ = process.env.XDG_RUNTIME_DIR ?? "/tmp";
 const criadas: string[] = [];
@@ -308,10 +308,10 @@ describe("scripts/tickets.mjs: quedas e trava", () => {
 });
 
 describe("scripts/tickets.mjs: Node", () => {
-  it("só usa módulos do núcleo e o lib do mod", () => {
+  it("só usa módulos do Node, o caminhos.js do núcleo e os puros do plugin", () => {
     const fonte = readFileSync(SCRIPT, "utf8");
     const imports = [...fonte.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
-    for (const i of imports) expect(i.startsWith("node:") || i === "../lib/epico.js" || i === "../lib/caminhos.js" || i === "../lib/rotulos-do-epico.js").toBe(true);
+    for (const i of imports) expect(i.startsWith("node:") || i === "./epico.js" || i === "../../lib/caminhos.js" || i === "./rotulos-do-epico.js", i).toBe(true);
     expect(execFileSync("node", [SCRIPT, "--versao"], { encoding: "utf8" })).toMatch(/"node":"\>=18"/);
   });
 });

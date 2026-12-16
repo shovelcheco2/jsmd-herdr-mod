@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  adicionarProvedor, alternarVisivel, definirArquivoDaChave, definirFonte, definirLinha, moverProvedor, normalizarConfig, provedores, removerProvedor, removerQuota, salvarQuota,
+  adicionarProvedor, alternarLimiar, alternarVisivel, definirArquivoDaChave, limiaresLigados, definirFonte, definirLinha, moverProvedor, normalizarConfig, provedores, removerProvedor, removerQuota, salvarQuota,
 } from "../../../mod/jsmd-herdr/lib/contas/config.js";
 import { criarLeitorDeContas } from "../../../mod/jsmd-herdr/lib/contas/leitor.js";
 import { migrar, origemDaMigracao } from "../../../mod/jsmd-herdr/lib/contas/migracao.js";
@@ -11,6 +11,19 @@ import { migrar, origemDaMigracao } from "../../../mod/jsmd-herdr/lib/contas/mig
 const ANTIGO = readFileSync(new URL("../../fixtures/contas/provedores.json", import.meta.url), "utf8");
 
 describe("configuração", () => {
+  it("avisos de limite: 80/90/95 ligados por padrão, cada um alterna, e só limiares válidos ficam", () => {
+    const c = normalizarConfig({});
+    expect(limiaresLigados(c)).toEqual([80, 90, 95]);
+    expect(c).not.toHaveProperty("avisos");
+    const sem90 = alternarLimiar(c, 90);
+    expect(sem90.avisos).toEqual({ desligados: [90] });
+    expect(limiaresLigados(sem90)).toEqual([80, 95]);
+    expect(alternarLimiar(sem90, 90)).not.toHaveProperty("avisos");
+    expect(normalizarConfig({ avisos: { desligados: [95, 85, "x", 80, 95] } }).avisos).toEqual({ desligados: [80, 95] });
+    expect(normalizarConfig({ avisos: { desligados: [] } })).not.toHaveProperty("avisos");
+    expect(alternarLimiar(c, 85)).toEqual(c);
+  });
+
   it("normaliza: campos inválidos somem, o modo antigo vira fonte, ids desconhecidos e repetidos saem", () => {
     const c = normalizarConfig({
       itens: { codex: { modo: "assinatura", lixo: 1 }, kiro: { visivel: "sim", quotas: [{ nome: "", limite: 1 }, { nome: "A", usado: -1, limite: 2 }] }, fantasma: { visivel: false } },

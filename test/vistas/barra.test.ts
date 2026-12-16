@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JsmdHerdr from "../../mod/jsmd-herdr/main.js";
 import { achar, apertar, clicar, clicarDireito, entrar, estilo, passar, sair, soltar, texto, todos } from "../calco/gpui-kit.js";
 import { contagem, fx, zerar } from "../calco/herdr.js";
+import { zerarLimites } from "../../mod/jsmd-herdr/lib/limites-do-mod.js";
+import { leitorDasContas } from "../../mod/jsmd-herdr/lib/contas-do-mod.js";
+import { catalogo } from "../../mod/jsmd-herdr/lib/contas/config.js";
 import { montar } from "../calco/montar.ts";
 import { chaveDaPasta, chaveDoEspaco } from "../../mod/jsmd-herdr/lib/pastas.js";
 import { icone } from "../../mod/jsmd-herdr/vistas/ui.js";
@@ -30,7 +33,7 @@ function cenaDePastas() {
   ];
   fx.compartilhado["jsmd-herdr.pastas"] = estadoPastas(
     [pasta("p-web", "Web", { regras: [{ tipo: "caminho", caminho: "/w", maquina: null }] }), pasta("p-ferr", "Ferramentas", { cor: "ansi2", regras: [{ tipo: "caminho", caminho: "/f", maquina: null }] })],
-    { [chave({ folder: "/w/outra", machine: "m2" })]: "p-web" },
+    { [chave({ id: "s5", machine: "m2" })]: "p-web" },
   );
 }
 
@@ -41,6 +44,8 @@ const temBorda = (a: any, id: string) => achar(a, id).estilos.some(([n]: any) =>
 
 beforeEach(() => {
   zerar();
+  zerarLimites();
+  leitorDasContas.zerar();
   fx.espacos = [espaco("s1", "api", { active: true, status: "working" }), espaco("s2", "site", { index: 2, status: "done" })];
 });
 afterEach(() => vi.useRealTimers());
@@ -201,6 +206,8 @@ describe("Notificações", () => {
     vi.setSystemTime(T0);
     fx.agentes = [agente("t1", "s1")];
     fila([{ terminal: "t1", espaco: "s1", tipo: "bloqueio", desde: T0 }]);
+    // os limiares desligados: a vigia dos limites (HERDR-100) não lê nada; o custo dela é o teste abaixo
+    fx.compartilhado["jsmd-herdr.contas.config"] = { avisos: { desligados: [80, 90, 95] } };
     const m = montada();
     expect(texto(m.render())).toContain("agora");
     vi.setSystemTime(T0 + 3 * 60_000);
@@ -212,11 +219,27 @@ describe("Notificações", () => {
     vi.setSystemTime(T0 + 13 * 60_000);
     await m.avancar(10 * 60_000);
     expect(m.renders()).toBe(antes);
-    expect(m.cx.timers.filter((t: any) => t.tipo === "every").map((t: any) => t.ms)).toEqual([60_000]);
+    expect(m.cx.timers.filter((t: any) => t.tipo === "every").map((t: any) => t.ms)).toEqual([60_000, 300_000]);
     m.mostrar();
     await m.assentar();
     expect(texto(m.ultimo())).toContain("13 min");
     expect(contagem("exec")).toBe(0);
+  });
+
+  it("vigia dos limites: só o Claude à mostra e os limiares no padrão, 10 min escondida dão 2 leituras do /usage", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(T0);
+    fx.compartilhado["jsmd-herdr.contas.config"] = { itens: Object.fromEntries(catalogo().filter((p) => p.id !== "claude").map((p) => [p.id, { visivel: false }])) };
+    const m = montada();
+    m.render();
+    m.esconder();
+    for (let i = 1; i <= 2; i++) {
+      vi.setSystemTime(T0 + i * 300_000);
+      await m.avancar(300_000);
+    }
+    const argv = fx.chamadas.exec.map((c: any) => c.args.slice(5));
+    expect(argv).toHaveLength(2);
+    for (const a of argv) expect([a[0], a[1], a.at(-1)]).toEqual(["claude", "-p", "/usage"]);
   });
 });
 
@@ -304,7 +327,7 @@ describe("pastas", () => {
     clicar(a, "mais-p-vazia", m.cx);
     await m.assentar();
     expect(fx.chamadas.run).toEqual([{ nome: "space.new", args: { folder: "/w" } }, { nome: "space.new", args: { folder: "/casa" } }]);
-    expect(pastasAgora().atribuicoes).toEqual({ [chave({ folder: "/w/outra", machine: "m2" })]: "p-web" });
+    expect(pastasAgora().atribuicoes).toEqual({ [chave({ id: "s5", machine: "m2" })]: "p-web" });
     expect(texto(achar(a, "vazia-p-vazia"))).toBe("Nenhum espaço");
   });
 
@@ -498,7 +521,7 @@ describe("arrasto", () => {
     expect(temBorda(durante, "pasta-p-web")).toBe(false);
     expect(estilo(achar(durante, "espaco-s4"), "opacity")).toBe(0.5);
     soltar(durante, "pasta-p-ferr", m.cx, p1);
-    expect(pastasAgora().atribuicoes[chave({ folder: "/z/solto", machine: null })]).toBe("p-ferr");
+    expect(pastasAgora().atribuicoes[chave({ id: "s4", machine: null })]).toBe("p-ferr");
   });
 
   it("espaço sobre espaço do mesmo grupo: linha accent de 2 px do lado onde cai, e move pelo índice do alvo", () => {
@@ -512,7 +535,7 @@ describe("arrasto", () => {
     expect([estilo(linha, "h"), estilo(linha, "bg"), estilo(linha, "bottom")]).toEqual([2, fx.tema.accent, 0]);
     soltar(b, "espaco-s2", m.cx, p1);
     expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.move", args: { id: "s1", index: 2 } });
-    expect(pastasAgora().atribuicoes[chave({ folder: "/w/api", machine: null })]).toBeUndefined();
+    expect(pastasAgora().atribuicoes[chave({ id: "s1", machine: null })]).toBeUndefined();
     // subindo, a linha fica em cima
     const c = m.render();
     apertar(c, "espaco-s2", m.cx, "left", p0);
@@ -530,10 +553,10 @@ describe("arrasto", () => {
     expect(temBorda(b, "pasta-p-ferr")).toBe(true);
     expect(ids(b, "queda-")).toEqual([]);
     soltar(b, "espaco-s3", m.cx, p1);
-    expect(pastasAgora().atribuicoes[chave({ folder: "/z/solto", machine: null })]).toBe("p-ferr");
+    expect(pastasAgora().atribuicoes[chave({ id: "s4", machine: null })]).toBe("p-ferr");
     cenaDePastas();
     arrastar(montada(), "espaco-s3", "espaco-s4");
-    expect(pastasAgora().atribuicoes[chave({ folder: "/f/cli", machine: null })]).toBeNull();
+    expect(pastasAgora().atribuicoes[chave({ id: "s3", machine: null })]).toBeNull();
   });
 
   it("passar pelos agentes de um espaço vale como passar pelo espaço", () => {
@@ -613,7 +636,7 @@ describe("arrasto", () => {
     expect(estilo(achar(a, "tirar-da-pasta"), "border_color")).toBe(fx.tema.accent);
     expect(temBorda(a, "pasta-fora")).toBe(true);
     soltar(a, "tirar-da-pasta", m.cx, p1);
-    expect(pastasAgora().atribuicoes[chave({ folder: "/f/cli", machine: null })]).toBeNull();
+    expect(pastasAgora().atribuicoes[chave({ id: "s3", machine: null })]).toBeNull();
     expect(ids(m.render(), "tirar-da-pasta")).toEqual([]);
     // espaço que já está fora: sem faixa
     const b = m.render();
@@ -625,7 +648,7 @@ describe("arrasto", () => {
   it("espaço sobre Fora de pasta atribui null (vence a regra)", () => {
     cenaDePastas();
     arrastar(montada(), "espaco-s3", "pasta-fora");
-    expect(pastasAgora().atribuicoes[chave({ folder: "/f/cli", machine: null })]).toBeNull();
+    expect(pastasAgora().atribuicoes[chave({ id: "s3", machine: null })]).toBeNull();
   });
 
   it("de máquina diferente no mesmo grupo não move nem realça", () => {
@@ -676,7 +699,7 @@ describe("arrasto", () => {
     passar(a, "pasta-p-ferr", m.cx, p1);
     sair(m.ultimo(), "barra", m.cx);
     soltar(m.render(), "pasta-p-ferr", m.cx, p1);
-    expect(pastasAgora().atribuicoes[chave({ folder: "/z/solto", machine: null })]).toBeUndefined();
+    expect(pastasAgora().atribuicoes[chave({ id: "s4", machine: null })]).toBeUndefined();
   });
 
   it("soltar fora de qualquer alvo (na raiz) cancela", () => {
@@ -687,7 +710,7 @@ describe("arrasto", () => {
     passar(a, "pasta-p-ferr", m.cx, p1);
     soltar(a, "barra", m.cx, p1);
     soltar(m.render(), "pasta-p-ferr", m.cx, p1);
-    expect(pastasAgora().atribuicoes[chave({ folder: "/z/solto", machine: null })]).toBeUndefined();
+    expect(pastasAgora().atribuicoes[chave({ id: "s4", machine: null })]).toBeUndefined();
   });
 
   it("agente sobre agente no mesmo espaço grava ordem e não atravessa espaço", () => {
@@ -702,6 +725,22 @@ describe("arrasto", () => {
     passar(a, "agente-a3", m.cx, p1);
     soltar(m.render(), "agente-a3", m.cx, p1);
     expect(fx.compartilhado["jsmd-herdr.ordemAgentes"].porEspaco[ch]).toEqual(["a2", "a1"]);
+  });
+});
+
+describe("arrasto: ordem de dois espaços na mesma pasta (HERDR-77)", () => {
+  it("reordenar os agentes de um espaço não grava ordem para o outro da mesma pasta", () => {
+    fx.espacos = [espaco("s1", "api", { index: 1, folder: "/x", active: true }), espaco("s2", "site", { index: 2, folder: "/x" })];
+    fx.agentes = [agente("a1", "s1"), agente("a2", "s1"), agente("a3", "s2"), agente("a4", "s2")];
+    const m = montada();
+    const a = m.render();
+    apertar(a, "agente-a1", m.cx, "left", { position: { x: 10, y: 10 } });
+    passar(a, "agente-a2", m.cx, { position: { x: 50, y: 10 } });
+    soltar(m.render(), "agente-a2", m.cx, { position: { x: 50, y: 10 } });
+    const porEspaco = fx.compartilhado["jsmd-herdr.ordemAgentes"].porEspaco;
+    expect(porEspaco[chaveDoEspaco(fx.espacos[0])]).toEqual(["a2", "a1"]);
+    expect(Object.keys(porEspaco)).toEqual([chaveDoEspaco(fx.espacos[0])]);
+    expect(porEspaco[chaveDoEspaco(fx.espacos[1])]).toBeUndefined();
   });
 });
 
@@ -763,6 +802,31 @@ describe("barra: recolher espaço", () => {
     expect(pastasAgora().espacosDobrados).toEqual([chave]);
     clicar(b, "espaco-s1", m.cx);
     expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.select", args: { id: "s1" } });
+  });
+});
+
+// HERDR-121: recolher um espaço recolhia todos os da mesma pasta (a chave era a pasta de criação).
+describe("barra: recolher um espaço não recolhe os outros (HERDR-121)", () => {
+  const recolherS1 = (pastaDeS2: string) => {
+    fx.espacos = [espaco("s1", "api", { index: 1, folder: "/x", active: true }), espaco("s2", "site", { index: 2, folder: pastaDeS2 })];
+    fx.agentes = [agente("a1", "s1"), agente("a2", "s2")];
+    const m = montada();
+    clicar(m.render(), "dobrar-espaco-s1", m.cx);
+    return m.render();
+  };
+
+  it("dois espaços na mesma pasta: recolher um deixa o outro aberto, e só a chave dele fica gravada", () => {
+    const b = recolherS1("/x");
+    expect(() => achar(b, "agente-a1")).toThrow();
+    expect(() => achar(b, "agente-a2")).not.toThrow();
+    expect(pastasAgora().espacosDobrados).toEqual([chaveDoEspaco(fx.espacos[0])]);
+  });
+
+  it("dois espaços em pastas diferentes: igual (recolher um deixa o outro aberto)", () => {
+    const b = recolherS1("/y");
+    expect(() => achar(b, "agente-a1")).toThrow();
+    expect(() => achar(b, "agente-a2")).not.toThrow();
+    expect(pastasAgora().espacosDobrados).toEqual([chaveDoEspaco(fx.espacos[0])]);
   });
 });
 

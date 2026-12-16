@@ -105,12 +105,6 @@
       "words": "window painel panel inbox tickets entrada captura bandeja"
     },
     {
-      "title": "jsmd-herdr: Épicos",
-      "group": "jsmd-herdr",
-      "command": "jsmd-herdr.topo.janela:epicos",
-      "words": "window painel panel epics epicos quadro"
-    },
-    {
       "title": "jsmd-herdr: captura rápida",
       "group": "jsmd-herdr",
       "command": "jsmd-herdr.topo.capturar",

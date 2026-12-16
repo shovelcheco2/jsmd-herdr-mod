@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as modelo from "../../mod/jsmd-herdr/lib/epico.js";
+import * as modelo from "../../mod/jsmd-herdr/plugins/fluxo/epico.js";
 
 // O módulo é JS sem tipos: as funções recebem opções parciais nos testes.
 const {

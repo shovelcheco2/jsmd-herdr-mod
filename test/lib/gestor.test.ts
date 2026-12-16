@@ -1,12 +1,12 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { chaveDaPasta } from "../../mod/jsmd-herdr/lib/pastas.js";
-import { definirLimites, equipeDaPasta, lerEquipe, liberarProvedor, acrescentarMembro, bloquearProvedor } from "../../mod/jsmd-herdr/lib/equipe.js";
+import { definirLimites, equipeDaPasta, lerEquipe, liberarProvedor, acrescentarMembro, bloquearProvedor } from "../../mod/jsmd-herdr/plugins/fluxo/equipe.js";
 import {
   argsDoInicio, caminhosDoGestor, chaveDosRotulos, comandoDeUso, comRotulosDoEpico, cwdDoGestor, motivoParaNaoIniciar, nomeDoPlanejador, ondeNasceOGestor, epicosPorPasta, estadoDoGestor, gestorDoEpico,
   movimentosDe, nomeDoGestor, orientacoesEfetivas, planoDeParada, porEstado, primeiraMensagem, quemNoTicket, terminaisDoEpico,
   terminaisParaReconciliar, comPendente, decidirPendentes, entregaNoCore, PRAZO_DO_ENVIO_MS, epicosParaReconciliar, lerPendentes, semPendente,
-} from "../../mod/jsmd-herdr/lib/gestor.js";
+} from "../../mod/jsmd-herdr/plugins/fluxo/gestor.js";
 
 const term = (address: string, labels: Record<string, string> = {}, extra: Record<string, unknown> = {}) => ({ address, name: address, state: "live", status: "idle", labels, ...extra });
 const G = (epico: string, extra = {}) => term(`g-${epico}`, { "jsmd-herdr.epico": epico, "jsmd-herdr.papel": "gestor" }, extra);
@@ -105,7 +105,7 @@ describe("orientações efetivas", () => {
     const o = orientacoesEfetivas({ equipe: padrao(), idDaPasta: "p-loja", caminhos });
     for (const t of [o.gestor, o.trabalhador]) {
       expect(t).not.toContain("{{COMANDO_USO}}");
-      expect(t).toContain("/opt/node/bin/node /casa/app/mods/jsmd-herdr/scripts/tickets.mjs");
+      expect(t).toContain("/opt/node/bin/node /casa/app/mods/jsmd-herdr/plugins/fluxo/tickets.mjs");
       expect(t).toContain("--casa /casa/app ");
       expect(t).toContain("/casa/app/data/jsmd-herdr-mod/relatos/<id-do-epico>/<id-do-ticket>-<execucao>.md");
     }
@@ -234,7 +234,7 @@ describe("janela: grupos e movimentos", () => {
 it("nada do mod usa structuredClone: o QuickJS do herdr não o tem (a edição da equipe quebrava no clique)", () => {
   const raiz = new URL("../../mod/jsmd-herdr/", import.meta.url);
   const achados: string[] = [];
-  for (const dir of ["lib", "vistas"]) {
+  for (const dir of ["lib", "vistas", "plugins"]) {
     for (const f of readdirSync(new URL(`${dir}/`, raiz), { recursive: true }) as string[]) {
       if (!f.endsWith(".js")) continue;
       if (/\bstructuredClone\s*\(/.test(readFileSync(new URL(`${dir}/${f}`, raiz), "utf8"))) achados.push(`${dir}/${f}`);

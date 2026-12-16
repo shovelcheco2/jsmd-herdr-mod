@@ -14,7 +14,9 @@ export default {
     posicao: 3,
     leitura: 50,
     fonte: (ctx) => async () => {
-      const s = await ctx.rodarNode(`${ctx.pastaDoPlugin("kiro")}/uso.mjs`, [String(SEGUNDOS_DO_KIRO * 1000)], SEGUNDOS_DO_KIRO);
+      // Na pasta vazia do Kiro: o `kiro-cli` pode ser o embrulho de uma jaula, que recusa rodar na HOME (onde o herdr
+      // costuma estar) e sai com 2.
+      const s = await ctx.rodarNode(`${ctx.pastaDoPlugin("kiro")}/uso.mjs`, [String(SEGUNDOS_DO_KIRO * 1000)], SEGUNDOS_DO_KIRO, ctx.pastaDeUso("kiro"));
       if (s.aviso) return s;
       return lerSaidaDoKiro(s.stdout, ctx.agora());
     },

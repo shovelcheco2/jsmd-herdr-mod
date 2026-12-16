@@ -1,21 +1,21 @@
 // A janela Entrada do painel (D58, D75): os itens avulsos da pasta em foco (em "Todas", agrupados por pasta), mais novos
-// em cima, com idade. Editar, apagar (pede confirmação) e "Virar ticket": mostra o texto inteiro, pede o épico e só
-// depois do clique em "Criar ticket" chama o programa de tickets. Lê o arquivo da pasta ao aparecer, ao trocar de
-// escopo e quando a vigia da pasta `entrada/` avisa; parada, nenhuma leitura. Vigia caída (modo manual): o aviso e o
-// botão Reler. O que espera um `await` depois de um clique (gravar, promover) corre numa tarefa (`tarefa`).
+// em cima, com idade. Editar e apagar (pede confirmação); as ações de plugin (`entrada.acoes`, como o "Virar ticket" do
+// plugin fluxo) entram no rodapé e podem trocar a lista por uma tela própria (`abrirTela`). Lê o arquivo da pasta ao
+// aparecer, ao trocar de escopo e quando a vigia da pasta `entrada/` avisa; parada, nenhuma leitura. Vigia caída (modo
+// manual): o aviso e o botão Reler. O que espera um `await` depois de um clique (gravar, o de um plugin) corre numa
+// tarefa (`tarefa`).
 import { div, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
-import { appHome, checking, openOverlay, run, theme } from "herdr";
-import { FORA, PASTA_DA_ENTRADA, apagar, arquivoDaPasta, editar, ler, marcarPromovido, mudar, ordenados, pastaDoArquivo, tituloDoTexto } from "../lib/entrada.js";
-import { novoEpico, novoTicket } from "../lib/gestor-do-mod.js";
+import { appHome, checking, openOverlay, theme } from "herdr";
+import { FORA, PASTA_DA_ENTRADA, apagar, arquivoDaPasta, editar, ler, marcarPromovido, mudar, ordenados, pastaDoArquivo } from "../lib/entrada.js";
 import { vigias } from "../lib/vigias-do-mod.js";
 import { criarDespertador } from "../lib/despertador.js";
 import { criarPresenca } from "../lib/presenca.js";
+import { registro } from "../lib/registro.js";
 import { idade } from "../lib/sessoes.js";
-import { tickets } from "../lib/tickets-do-mod.js";
 import { abrirCaptura, cena } from "./estado.js";
 import { ioDaEntrada, nomeDoDestino } from "./pecas-entrada.js";
-import { blocoDePasta, botao, botaoDeTexto, icone, itemDeMenu, selo } from "./ui.js";
+import { blocoDePasta, botao, botaoDeTexto, icone, selo } from "./ui.js";
 
 const chaveDe = (idPasta) => idPasta ?? FORA;
 const idDeChave = (chave) => (chave === FORA ? null : chave);
@@ -32,7 +32,7 @@ export class Entrada {
     this.vigia = null;
     this.pastaGarantida = false;
     this.edicao = null; // { chave, id, campo }
-    this.promocao = null;
+    this.telaDePlugin = null; // { render, soltar, estado, plugin }: a tela de um plugin no lugar da lista (entrada.acoes)
     this.erro = null;
     this.presenca = criarPresenca({ aoVoltar: () => this.iniciar(), aoEsconder: () => this.soltarVigia() });
     if (checking()) return;
@@ -46,7 +46,7 @@ export class Entrada {
     vigias.soltarDe(this);
     this.vigia = null;
     this.edicao?.campo.release();
-    this.promocao?.titulo?.release();
+    this.fecharTelaDePlugin();
   }
 
   soltarVigia() {
@@ -186,86 +186,40 @@ export class Entrada {
     });
   }
 
-  // --- virar ticket ---
+  // --- tela de plugin (entrada.acoes: abrirTela) ---
 
-  comecarPromocao(chave, item, cx) {
-    const idPasta = idDeChave(chave);
-    if (idPasta === null) return;
-    this.promocao?.titulo?.release();
-    const p = { chave, idPasta, item, epicos: null, escolhido: null, titulo: null, ocupado: false, erro: null };
-    this.promocao = p;
-    cx.notify();
-    cx.spawn(async (cx) => {
-      const r = await tickets(["listar", "--pasta", idPasta]);
-      if (this.promocao !== p) return;
-      if (r.ok) {
-        p.epicos = (r.epicos ?? []).map((e) => ({ id: e.id, titulo: e.titulo }));
-        p.escolhido = p.epicos[0]?.id ?? "novo";
-      } else {
-        p.epicos = [];
-        p.escolhido = "novo";
-        p.erro = `Não consegui listar os épicos: ${r.erro}`;
-      }
-      if (p.escolhido === "novo") this.abrirCampoDoEpico(p);
-      cx.notify();
-    });
-  }
-
-  abrirCampoDoEpico(p) {
-    if (p.titulo) return;
-    p.titulo = InputState.new({ placeholder: "Título do épico novo", value: "" });
-    p.titulo.focus();
-  }
-
-  cancelarPromocao(cx) {
-    this.promocao?.titulo?.release();
-    this.promocao = null;
-    this.desenhar(cx);
-  }
-
-  /**
-   * O clique em "Criar ticket", depois de a pessoa ver o texto: só aqui o programa de tickets é chamado (pelas mesmas
-   * funções da janela Épicos: a descrição vai por um temporário, apagado depois do `ticket-novo`). Corre numa tarefa.
-   */
-  confirmarPromocao(cx) {
-    const p = this.promocao;
-    if (!p || p.ocupado || p.epicos === null || !p.escolhido) return;
-    const novo = p.escolhido === "novo";
-    const tituloDoEpico = novo ? (p.titulo?.value() ?? "").trim() : "";
-    if (novo && !tituloDoEpico) {
-      p.erro = "Dê um título ao épico novo.";
-      return cx.notify();
+  fecharTelaDePlugin() {
+    const tela = this.telaDePlugin;
+    this.telaDePlugin = null;
+    try {
+      tela?.soltar?.();
+    } catch {
+      // erro ao soltar a tela de um plugin não impede a Entrada de voltar à lista
     }
-    p.ocupado = true;
-    p.erro = null;
-    cx.notify();
-    this.tarefa(async () => {
-      try {
-        let epico = p.escolhido;
-        if (novo) {
-          const e = await novoEpico({ idDaPasta: p.idPasta, titulo: tituloDoEpico });
-          if (!e.ok) throw new Error(`o épico não foi criado: ${e.erro}`);
-          epico = e.epico.id;
-        }
-        const r = await novoTicket({ idDoEpico: epico, idDaPasta: p.idPasta, titulo: tituloDoTexto(p.item.texto), descricao: `${p.item.texto}\n`, origem: "entrada" });
-        if (!r.ok) throw new Error(`o ticket não foi criado: ${r.erro}`);
-        const marca = { epico, ticket: r.ticket?.id ?? "", em: Date.now() };
-        const ok = await this.gravar(p.chave, (e) => marcarPromovido(e, p.item.id, marca));
-        if (!ok) throw new Error(`o ticket ${marca.ticket} foi criado, mas não consegui marcar o item (${this.erro})`);
-        if (this.promocao === p) {
-          p.titulo?.release();
-          this.promocao = null;
-        }
-      } catch (e) {
-        p.ocupado = false;
-        p.erro = e instanceof Error ? e.message : String(e);
-      }
-    });
   }
 
-  verNoEpico() {
-    run("layout.show", { id: "painel" });
-    run("layout.select", { stack: "janelas", child: "epicos" });
+  /** O que a tela do plugin recebe no `render`: fechar, rodar uma tarefa e o nome de uma pasta. */
+  ctxDaTela(tela) {
+    return {
+      fechar: (cx) => {
+        if (this.telaDePlugin !== tela) return;
+        this.fecharTelaDePlugin();
+        this.desenhar(cx);
+      },
+      tarefa: (f) => this.tarefa(f),
+      nomeDaPasta: (id) => nomeDoDestino(cena(), id),
+    };
+  }
+
+  corpoDaTela(t, cx) {
+    const tela = this.telaDePlugin;
+    try {
+      return tela.render(t, this.ctxDaTela(tela), cx);
+    } catch (e) {
+      return v_flex().id("entrada-tela-erro").p(10).gap(8)
+        .child(div().text_size(12).text_color(t.blocked).child(`Erro na tela do plugin ${tela.plugin ?? ""}: ${e instanceof Error ? e.message : String(e)}`))
+        .child(botaoDeTexto(t, { id: "entrada-tela-voltar", rotulo: "Voltar", dica: "Voltar à lista", aoClicar: (_e, c) => this.ctxDaTela(tela).fechar(c) }));
+    }
   }
 
   // --- desenho ---
@@ -282,7 +236,7 @@ export class Entrada {
       this.chaveDoEscopo = chave;
       if (!primeira && !checking()) this.carregar(ids);
     }
-    const corpo = this.promocao ? this.telaDePromocao(t, c, cx) : this.lista(t, c, ids, cx);
+    const corpo = this.telaDePlugin ? this.corpoDaTela(t, cx) : this.lista(t, c, ids, cx);
     return v_flex().id("entrada").size_full().min_h(0).bg(t.chrome).text_color(t.foreground).text_size(12.5).child(corpo);
   }
 
@@ -344,61 +298,47 @@ export class Entrada {
     }
     const rodape = h_flex().gap(4).items_center()
       .child(div().flex_1().min_w(0).text_size(11).text_color(t.dim).tooltip(item.criado ? new Date(item.criado).toLocaleString("pt-BR") : "sem data").child(item.criado ? idade(item.criado) : ""));
-    if (item.promovido) {
-      rodape.child(botaoDeTexto(t, { id: `ver-${id}`, rotulo: "ver no épico", dica: `Abrir a janela Épicos (ticket ${item.promovido.ticket})`, aoClicar: () => this.verNoEpico() }));
-    } else {
+    if (!item.promovido) {
       rodape
         .child(botao(t, { id: `editar-${id}`, icone: "doc", dica: "Editar o texto do item", aoClicar: (_e, cx) => this.comecarEdicao(s.chave, item, cx) }))
-        .child(botao(t, { id: `apagar-${id}`, icone: "close", dica: "Apagar o item (pede confirmação)", perigo: true, aoClicar: () => this.pedirApagar(s.chave, item) }))
-        .child(botaoDeTexto(t, {
-          id: `virar-${id}`, rotulo: "Virar ticket", ativo: s.id !== null,
-          dica: s.id === null ? "Itens fora de pasta não viram ticket: nenhum épico os recebe" : "Ver o texto inteiro e escolher o épico (nada é criado ainda)",
-          aoClicar: (_e, cx) => this.comecarPromocao(s.chave, item, cx),
-        }));
+        .child(botao(t, { id: `apagar-${id}`, icone: "close", dica: "Apagar o item (pede confirmação)", perigo: true, aoClicar: () => this.pedirApagar(s.chave, item) }));
+    }
+    const acoesDePlugin = registro().entrada.acoes;
+    if (acoesDePlugin.length) {
+      const ctx = {
+        pasta: s.id,
+        chave: s.chave,
+        cx,
+        recarregar: () => this.carregar([s.id]),
+        avisar: (msg, c) => {
+          this.erro = msg ? String(msg) : null;
+          this.desenhar(c);
+        },
+        /** Troca a lista por uma tela do plugin (`{ render(t, tela, cx), soltar?(), estado? }`) até ela se fechar. */
+        abrirTela: (tela, c, plugin = null) => {
+          this.fecharTelaDePlugin();
+          this.telaDePlugin = { render: tela.render, soltar: tela.soltar, estado: tela.estado ?? null, plugin };
+          this.desenhar(c);
+        },
+        /** Marca o item como promovido (`{ epico, ticket, em }`) e grava a Entrada. */
+        marcarPromovido: async (marca) => {
+          const ok = await this.gravar(s.chave, (e) => marcarPromovido(e, item.id, marca));
+          return ok ? { ok: true } : { ok: false, erro: this.erro };
+        },
+      };
+      for (const { f } of acoesDePlugin) {
+        try {
+          const res = f(t, item, ctx);
+          if (res == null || res === false) continue;
+          for (const filho of Array.isArray(res) ? res : [res]) {
+            if (filho != null && filho !== false) rodape.child(filho);
+          }
+        } catch {
+          // erro numa ação de plugin fica isolado e não quebra o cartão
+        }
+      }
     }
     const texto = div().flex_1().min_w(0).text_color(item.promovido ? t.dim : t.foreground).when(Boolean(item.promovido), (e) => e.line_through()).child(cortar(item.texto, 300));
     return el.child(h_flex().gap(8).items_start().child(marca).child(texto)).child(rodape);
-  }
-
-  telaDePromocao(t, c, cx) {
-    const p = this.promocao;
-    const lista = v_flex().id("promocao-epicos").gap(2);
-    if (p.epicos === null) lista.child(div().text_color(t.muted).child("Lendo os épicos da pasta…"));
-    else {
-      for (const e of p.epicos) {
-        lista.child(itemDeMenu(t, {
-          id: `epico-${e.id}`, rotulo: e.titulo || e.id, dica: `Pôr o ticket no épico ${e.titulo || e.id}`, marcado: p.escolhido === e.id,
-          aoClicar: (_e, cx) => {
-            p.escolhido = e.id;
-            cx.notify();
-          },
-        }));
-      }
-      lista.child(itemDeMenu(t, {
-        id: "epico-novo", rotulo: p.epicos.length ? "Novo épico…" : "Criar um épico para esta pasta", dica: "Criar um épico novo e pôr o ticket nele", icone: "plus", marcado: p.escolhido === "novo",
-        aoClicar: (_e, cx) => {
-          p.escolhido = "novo";
-          this.abrirCampoDoEpico(p);
-          cx.notify();
-        },
-      }));
-      if (p.escolhido === "novo" && p.titulo) lista.child(div().w_full().px(4).child(Input.new(p.titulo)));
-    }
-    const pronto = p.epicos !== null && Boolean(p.escolhido) && !p.ocupado;
-    return v_flex().id("promocao").size_full().min_h(0).p(10).gap(10)
-      .child(div().text_size(13).font_weight(600).child("Virar ticket"))
-      .child(div().text_size(11).text_color(t.muted).child("Este é o texto que vira a descrição do ticket:"))
-      .child(div().id("promocao-texto").max_h(180).flex_none().overflow_y_scrollbar().p(8).rounded(8).bg(t.surface).border(1).border_color(t.border).child(p.item.texto))
-      .child(div().text_size(11).text_color(t.muted).child(`Título: ${tituloDoTexto(p.item.texto)}`))
-      .child(div().text_size(11).text_color(t.muted).child(`Épico (pasta ${nomeDoDestino(c, p.idPasta)}):`))
-      .child(lista)
-      .when(Boolean(p.erro), (el) => el.child(div().text_size(12).text_color(t.blocked).child(p.erro)))
-      .child(h_flex().gap(6).justify_end().mt(4)
-        .child(botaoDeTexto(t, { id: "promocao-cancelar", rotulo: "Cancelar", dica: "Voltar sem criar nada", aoClicar: (_e, cx) => this.cancelarPromocao(cx) }))
-        .child(botaoDeTexto(t, {
-          id: "promocao-criar", rotulo: p.ocupado ? "Criando…" : "Criar ticket", primario: true, ativo: pronto,
-          dica: pronto ? "Criar o ticket neste épico e marcar o item como promovido" : "Escolha o épico primeiro",
-          aoClicar: (_e, cx) => this.confirmarPromocao(cx),
-        })));
   }
 }

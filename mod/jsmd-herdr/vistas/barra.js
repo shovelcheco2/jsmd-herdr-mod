@@ -1,8 +1,9 @@
 // Barra lateral, de cima para baixo: cabeçalho (o logo jsmd, voltar e avançar, o que os plugins põem ali, como o dos
 // pets, e a engrenagem das configurações), o escopo ("Mostrando: …" com o `+` que cria pasta ou espaço, e a lista das pastas), as pastas com os espaços,
 // os agentes de cada espaço e os worktrees sob o principal, a faixa "Tirar da pasta" durante o arrasto, as sugestões de repositório (tudo isso rola) e, fixa embaixo,
-// a área "Precisa de você" (só com item; altura máxima de 40% da barra, rola sozinha; sem divisa arrastável). Só lê o que o herdr mantém vivo e o `shared` (via `cena()`); nenhuma leitura de git nova. O único
-// timer é o relógio de 1 min das idades, que só corre com a vista à mostra. Conta de regra mora em lib/ (arrasto,
+// a área "Precisa de você" (só com item; altura máxima de 40% da barra, rola sozinha; sem divisa arrastável). Só lê o que o herdr mantém vivo e o `shared` (via `cena()`); nenhuma leitura de git nova. Dois
+// timers: o relógio de 1 min das idades, que só desenha com a vista à mostra, e a vigia dos limites de 5 min
+// (`lib/limites-do-mod.js`, HERDR-100), só na barra do layout (a Espiar não arma), que lê o uso mesmo escondida. Conta de regra mora em lib/ (arrasto,
 // arvore, fila); as peças de desenho em pecas-barra.js.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -22,11 +23,13 @@ import { tetoNotificacoesPx, tetoPadrao } from "../lib/interface.js";
 import { esquecer as esquecerArquivada, secaoAberta, visiveisNoEspaco } from "../lib/arquivadas.js";
 import { idade as idadeSessao } from "../lib/sessoes.js";
 import { nomeComPrograma } from "../lib/nome.js";
+import { programaDe } from "../lib/agentes-proprios-do-mod.js";
 import { fixadosDe } from "../lib/fixar.js";
 import { comRemotos } from "../lib/remoto.js";
 import { dadosDaAba } from "../lib/arvore.js";
 import { registro } from "../lib/registro.js";
 import { criarPeriodico } from "../lib/periodico.js";
+import { armarVigiaDosLimites } from "../lib/limites-do-mod.js";
 import { gerarIdRepo, recusarSugestao, reassociar } from "../lib/repos.js";
 import { abrirMenuNovo } from "./novo.js";
 import {
@@ -74,9 +77,11 @@ const perguntaDeFechar = (nome, estado) =>
   estado === "blocked" ? `${nome} está esperando você. Fechar mesmo assim?` : `${nome} ainda está trabalhando. Fechar mesmo assim?`;
 
 export class Barra {
-  init(_p, cx) {
+  /** `vigiaDeLimites`: a barra do layout arma a vigia dos limites; a Espiar passa false. */
+  init(_p, cx, { vigiaDeLimites = true } = {}) {
     this.relogio = criarPeriodico({ intervaloMs: 60_000, ler: async () => Date.now() });
     this.relogio.armar(cx);
+    if (vigiaDeLimites) armarVigiaDosLimites(cx, this);
     this.arrasto = null; // { tipo: "espaco" | "pasta", id, alvo, movendo }
     this.sobre = null; // o endereço do agente com o ponteiro em cima (mostra o ×)
     this.sobreFilho = null; // o endereço do chat filho com o ponteiro em cima (mostra promover e ×)
@@ -119,9 +124,9 @@ export class Barra {
         for (const tab of tabsGuardadas) {
           const d = dadosDaAba(tab, s, paineis, ags, itemDe);
           el.push(linhaAbaGuardada(t, {
-            id: `guardada-${tab.id}`, nome: d.nome, programa: d.programa, estado: d.estado, recuo,
+            id: `guardada-${tab.id}`, nome: d.nome, programa: d.programa, terminal: d.terminal, estado: d.estado, recuo,
             sobre: this.sobreGuardada === tab.id, aoPassar: passar("sobreGuardada", tab.id),
-            dica: `${nomeComPrograma(d.nome, d.programa)} — clique para voltar a mostrar a aba`,
+            dica: `${nomeComPrograma(d.nome, programaDe(d.programa, d.terminal))} — clique para voltar a mostrar a aba`,
             aoClicar: () => restaurarAbaGuardada(tab.id),
             aoFechar: (_e, k) => {
               k.stop_propagation();
@@ -404,10 +409,10 @@ export class Barra {
       const fixado = fixados.has(a.address);
       // Selos no ícone: a antena do Remote Control e o alfinete de fixado (o pin do herdr, lib/fixar.js).
       if (a.remoto || fixado) {
-        icone = comSelos(t, icone ?? iconeDoPrograma(t, a.program, 14),
+        icone = comSelos(t, icone ?? iconeDoPrograma(t, programaDe(a.program, a.address), 14),
           { remoto: a.remoto ? `remoto-${a.address}` : null, fixado: fixado ? `fixado-${a.address}` : null });
       }
-      const rotulo = nomeComPrograma(nome, a.program, fixado ? "fixado" : null);
+      const rotulo = nomeComPrograma(nome, programaDe(a.program, a.address), fixado ? "fixado" : null);
       const linha = linhaAgente(t, {
         icone,
         a, nome, estado, recuo, sobre: this.sobre === a.address && !this.arrasto?.movendo, // arrastando, nenhuma linha oferece o ×
@@ -474,7 +479,7 @@ export class Barra {
           term, agente: agFilho, nome: nomeF, estado: estadoF, tipo, nomePai: nome, promovido,
           focado: agFilho?.focused ?? false,
           sobre: this.sobreFilho === term.address && !this.arrasto?.movendo,
-          dica: `${nomeComPrograma(nomeF, agFilho?.program ?? term.program)} — focar este chat filho`,
+          dica: `${nomeComPrograma(nomeF, programaDe(agFilho?.program ?? term.program, term.address))} — focar este chat filho`,
           aoClicar: () => focarFilho(term.address),
           aoPassar: (dentro, k) => {
             const novo = dentro ? term.address : this.sobreFilho === term.address ? null : this.sobreFilho;

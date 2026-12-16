@@ -4,6 +4,7 @@ import { usarPlugins } from "../../mod/jsmd-herdr/lib/registro.js";
 import pets from "../../mod/jsmd-herdr/plugins/pets/plugin.js";
 import { achar, clicar, entrar, estilo, texto, todos } from "../calco/gpui-kit.js";
 import { fx, zerar } from "../calco/herdr.js";
+import { zerarLimites } from "../../mod/jsmd-herdr/lib/limites-do-mod.js";
 import { montar } from "../calco/montar.ts";
 import { TODOS } from "../plugins.ts";
 import { aba, espaco } from "./cena.ts";
@@ -18,6 +19,7 @@ function agente(address: string, status = "idle") {
 }
 beforeEach(() => {
   zerar();
+  zerarLimites();
   usarPlugins([...TODOS, pets]);
   fx.casa = "/tmp/as-pets-calco-" + ++casa;
   fx.conferirEsperado = true;
@@ -50,7 +52,8 @@ it("ovo até 999 ms, nasce em 1 s mesmo se o prompt já terminou e não duplica 
   await outra.assentar();
   expect(achar(outra.render(), "pet-a")).toBeTruthy();
   expect(fx.chamadas.writeTextFile.filter((x: any) => x.caminho === arquivo())).toHaveLength(1);
-  expect(barra.cx.timers.map(t => [t.tipo, t.ms])).toEqual([["every", 60_000], ["after", 1000]]);
+  // o relógio de 1 min, a vigia dos limites de 5 min (HERDR-100) e o ovo
+  expect(barra.cx.timers.map(t => [t.tipo, t.ms])).toEqual([["every", 60_000], ["every", 300_000], ["after", 1000]]);
 });
 
 it("clique no pet consome o evento, carta acompanha o agente e ✦ abre as 18 espécies com o encontro selecionável", async () => {

@@ -26,11 +26,10 @@ import { Trocar } from "./vistas/trocar.js";
 import { Desconhecida } from "./vistas/desconhecida.js";
 
 import { Entrada } from "./vistas/entrada.js";
-import { Epicos } from "./vistas/epicos.js";
 import { Capturar } from "./vistas/capturar.js";
 
 export const VISTAS = {
-  entrada: Entrada, epicos: Epicos, capturar: Capturar,
+  entrada: Entrada, capturar: Capturar,
   topo: Topo, barra: Barra, borda: Borda, espiar: Espiar, geral: Geral, aviso: Aviso, pasta: Pasta,
   painel: Painel,
   config: Config,

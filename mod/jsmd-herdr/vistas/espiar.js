@@ -14,7 +14,7 @@ export class Espiar {
   init(p, cx) {
     this.overlay = p?.overlay ?? props()?.overlay ?? null;
     this.barra = new Barra();
-    this.barra.init(p, cx);
+    this.barra.init(p, cx, { vigiaDeLimites: false });
     this.barra.espiar = true; // depois do init, que o zera: no Espiar a divisa não arrasta e o teto é o padrão
     this.barra.aoFixar = () => {
       run("layout.show", { id: "sidebar" });

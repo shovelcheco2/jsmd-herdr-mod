@@ -118,9 +118,10 @@ export function arvoreDoGrupo(espacos, repoDe) {
  */
 export function dadosDaAba(a, espaco, paineis, agentes, itemDe = new Map(), fixados = new Set()) {
   const painel = painelDaAba(a, paineis);
-  const programa = agenteDaAba(a, agentes)?.program ?? painel?.program ?? null;
+  const agente = agenteDaAba(a, agentes);
+  const programa = agente?.program ?? painel?.program ?? null;
   return {
-    id: a.id, nome: nomeDaAba(a, paineis, agentes), programa, pasta: painel?.cwd ?? espaco?.folder ?? null,
+    id: a.id, nome: nomeDaAba(a, paineis, agentes), programa, terminal: agente?.address ?? painel?.terminal ?? null, pasta: painel?.cwd ?? espaco?.folder ?? null,
     estado: estadoDaAba(a, agentes, itemDe), ativa: a.active,
     fixada: (paineis ?? []).some((p) => p?.tab === a.id && p.terminal && fixados.has(p.terminal)),
   };

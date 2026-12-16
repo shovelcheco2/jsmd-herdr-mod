@@ -8,6 +8,9 @@ import { CHAVES_DAS_CONTAS, leitorDasContas } from "../../mod/jsmd-herdr/lib/con
 import { achar, clicar, estilo, texto, todos } from "../calco/gpui-kit.js";
 import { comandar, contagem, definirJanela, fx, zerar } from "../calco/herdr.js";
 import { montar } from "../calco/montar.ts";
+import { zerarLimites } from "../../mod/jsmd-herdr/lib/limites-do-mod.js";
+
+const AVISOS_DE_LIMITE = /\/avisos-de-limite\.json$/;
 
 const amostra = (rel: string) => readFileSync(new URL(`../fixtures/contas/${rel}`, import.meta.url), "utf8");
 const AGORA = Date.parse("2026-11-12T20:00:00Z");
@@ -16,6 +19,7 @@ const ORIGEM = "/casa/.config/agentshift/provedores.json";
 const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" });
 /** O argv que o `sh` limpo vai rodar (depois de -c, script, $0, pasta e segundos). */
 const argvDe = (args: string[]) => args.slice(5);
+const ids = (el: any) => todos(el).map((e: any) => e.elId).filter(Boolean);
 const execs = () => fx.chamadas.exec.map((c: any) => argvDe(c.args).slice(0, 3).join(" "));
 
 const CODEX = amostra("codex/valida/sessions/2026/11/30/rollout-2026-11-30T09-00-00-amostra-b.jsonl").split("\n")[2];
@@ -48,6 +52,7 @@ beforeEach(() => {
   zerar();
   esquecerNode();
   leitorDasContas.zerar();
+  zerarLimites();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(AGORA);
   fx.arquivos = { "/casa/.claude/orchestration/state/kiro.cooldown": String(Math.round((AGORA + 90 * MIN) / 1000)) };
@@ -210,6 +215,42 @@ describe("contas: o que mostra", () => {
   });
 });
 
+describe("contas: aviso de limite (HERDR-100)", () => {
+  const claudeA = (...pcts: number[]) => {
+    let n = 0;
+    responderTudo();
+    const antes = fx.responder;
+    fx.responder = (comando: string, args: string[]) =>
+      comando === "sh" && argvDe(args)[0] === "claude"
+        ? ok(amostra("claude/usage.json").replace("Current session: 14% used", `Current session: ${pcts[Math.min(n++, pcts.length - 1)]}% used`))
+        : antes(comando, args);
+  };
+
+  it("primeira abertura a 79% não avisa; o atualizar relê a 81% e avisa uma vez", async () => {
+    claudeA(79, 81);
+    const m = ligar();
+    m.render();
+    await m.assentar();
+    expect(contagem("notify")).toBe(0);
+    comandar("contas.atualizar");
+    await m.assentar();
+    m.render();
+    await m.assentar();
+    expect(fx.chamadas.exec.filter((c: any) => argvDe(c.args)[0] === "claude")).toHaveLength(2);
+    expect(fx.chamadas.notify).toHaveLength(1);
+    expect(fx.chamadas.notify[0]).toMatchObject({ level: "warning" });
+    expect(fx.chamadas.notify[0].title).toBe("Claude: 5 h em 81%");
+  });
+
+  it("primeira abertura já a 81%: só marca, sem aviso", async () => {
+    claudeA(81);
+    const m = ligar();
+    m.render();
+    await m.assentar();
+    expect(contagem("notify")).toBe(0);
+  });
+});
+
 describe("contas: quando lê", () => {
   it("ao abrir lê uma vez; à mostra, de novo só depois de 15 min; 10 min escondida = zero exec; ao voltar, lê", async () => {
     const m = ligar();
@@ -223,7 +264,8 @@ describe("contas: quando lê", () => {
     m.esconder();
     await m.avancar(10 * MIN);
     expect(contagem("exec")).toBe(12);
-    expect(contagem("readTextFile")).toBe(2 * 5 + 1 + 1); // as esperas de cada leitura, a migração e o arquivo do Node (uma vez), nada escondida
+    // as esperas de cada leitura, a migração e o arquivo do Node (uma vez), nada escondida; o do aviso de limite à parte
+    expect(fx.chamadas.readTextFile.filter((c: any) => !AVISOS_DE_LIMITE.test(c.caminho))).toHaveLength(2 * 5 + 1 + 1);
     m.mostrar();
     await m.assentar();
     expect(contagem("exec")).toBe(18);
@@ -513,7 +555,7 @@ describe("contas: migração do provedores.json", () => {
     await n.assentar();
     expect(fx.chamadas.readTextFile.filter((c: any) => c.caminho === ORIGEM).length).toBe(1);
     expect(fx.chamadas.setShared.slice(gravacoes).filter((c: any) => c.chave === CHAVES_DAS_CONTAS.config)).toEqual([]);
-    expect(contagem("writeTextFile")).toBe(0);
+    expect(fx.chamadas.writeTextFile.filter((c: any) => !AVISOS_DE_LIMITE.test(c.caminho))).toHaveLength(0);
     expect(fx.arquivos[ORIGEM]).toBe(amostra("provedores.json"));
   });
 
@@ -530,5 +572,31 @@ describe("contas: migração do provedores.json", () => {
     n.render();
     await n.assentar();
     expect(fx.compartilhado[CHAVES_DAS_CONTAS.config]).toEqual({ itens: {}, personalizados: [], migrado: true });
+  });
+});
+
+describe("contas: agente próprio (HERDR-124)", () => {
+  it("o claude da empresa tem crachá próprio, com o selo, lido pelo /usage com o CLAUDE_CONFIG_DIR da regra", async () => {
+    fx.compartilhado["jsmd-herdr.agentesProprios"] = { itens: [{ id: "empresa", nome: "Claude da Empresa", base: "claude",
+      variavel: "CLAUDE_CONFIG_DIR", valor: "~/.claude-empresa", selo: "data/jsmd-herdr-mod/selos/empresa-1.png" }] };
+    const base = fx.responder;
+    fx.responder = (comando: string, args: string[]) => {
+      const argv = argvDe(args);
+      // o da empresa vem pelo `env VAR=valor claude …`: responde a amostra com outro uso para distinguir
+      if (comando === "sh" && argv[0] === "env") return ok(amostra("claude/usage.json").replace(/(\d+)% used/, "88% used"));
+      return base(comando, args);
+    };
+    const m = ligar();
+    m.render();
+    await m.assentar();
+    const doEnv = fx.chamadas.exec.map((c: any) => argvDe(c.args)).filter((a: string[]) => a[0] === "env");
+    expect(doEnv).toHaveLength(1);
+    expect(doEnv[0].slice(0, 3)).toEqual(["env", "CLAUDE_CONFIG_DIR=/casa/.claude-empresa", "claude"]);
+    const a = m.render();
+    const linha = achar(a, "conta-proprio-empresa");
+    expect(texto(linha)).toContain("Claude da Empresa");
+    expect(ids(linha)).toContain("selo-proprio-empresa");
+    expect(texto(linha)).toContain("88");
+    expect(texto(achar(a, "conta-claude"))).not.toContain("88");
   });
 });

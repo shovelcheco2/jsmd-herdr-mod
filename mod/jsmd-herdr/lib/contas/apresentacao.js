@@ -60,7 +60,9 @@ const rotuloDaJanela = (j) => j.rotulo || (j.nome === "five_hour" ? "5h" : j.nom
 
 /**
  * Janelas automáticas e quotas (extras dos CLIs ou manuais) → barras:
- * `{ id, rotulo, uso (0..100 | null), renovaEm, detalhe, extra, manual }`. A que já renovou volta a 0.
+ * `{ id, rotulo, uso (0..100 | null), renovaEm, detalhe, extra, manual, origem }`. A que já renovou volta a 0.
+ * `origem`: "janela" (5h, semana), "quota" (extra do CLI ou manual) ou "modelo" (o teto por modelo, `barrasPorModelo`):
+ * o aviso de limite (`limites.js`) só olha janela e modelo.
  */
 export function barrasDoProvedor(janelas = [], quotas = [], agora = Date.now(), extra = false) {
   const barras = [];
@@ -69,7 +71,7 @@ export function barrasDoProvedor(janelas = [], quotas = [], agora = Date.now(), 
     const rotulo = rotuloDaJanela(j);
     const renovaEm = Number.isFinite(j.renovaEm) ? j.renovaEm : null;
     const renovou = Boolean(renovaEm && renovaEm <= agora);
-    barras.push({ id: rotulo, rotulo, uso: renovou ? 0 : pct(j.uso), renovaEm: renovou ? null : renovaEm, detalhe: typeof j.detalhe === "string" && j.detalhe ? j.detalhe : null, extra: false, manual: false });
+    barras.push({ id: rotulo, rotulo, uso: renovou ? 0 : pct(j.uso), renovaEm: renovou ? null : renovaEm, detalhe: typeof j.detalhe === "string" && j.detalhe ? j.detalhe : null, extra: false, manual: false, origem: "janela" });
   }
   for (const q of Array.isArray(quotas) ? quotas : []) {
     if (!q || !Number.isFinite(q.usado) || !Number.isFinite(q.limite) || q.limite <= 0) continue;
@@ -84,6 +86,7 @@ export function barrasDoProvedor(janelas = [], quotas = [], agora = Date.now(), 
       detalhe: formatarValorQuota(usado, q.limite, q.unidade),
       extra,
       manual: q.auto !== true,
+      origem: "quota",
     });
   }
   return barras;
@@ -97,7 +100,7 @@ function barrasPorModelo(porModelo, agora) {
       const renovaEm = Number.isFinite(j.renovaEm) ? j.renovaEm : null;
       const renovou = Boolean(renovaEm && renovaEm <= agora);
       const nome = j.nome.trim();
-      return { id: nome.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "modelo", rotulo: nome.slice(0, 8), uso: renovou ? 0 : pct(j.uso), renovaEm: renovou ? null : renovaEm, detalhe: null, extra: true, manual: false };
+      return { id: nome.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "modelo", rotulo: nome.slice(0, 8), uso: renovou ? 0 : pct(j.uso), renovaEm: renovou ? null : renovaEm, detalhe: null, extra: true, manual: false, origem: "modelo" };
     });
 }
 
@@ -114,7 +117,7 @@ export function montarCrachas({ config, ver = () => undefined, lendo = () => fal
     const aviso = p.fonte === "auto" ? (lido?.aviso ?? null) : null;
     let barras;
     if (p.fonte === "manual") barras = barrasDoProvedor([], p.quotas, agora);
-    else if (p.id === "claude") barras = leitura ? [...barrasDoProvedor(leitura.janelas, [], agora), ...barrasPorModelo(leitura.porModelo, agora)] : [];
+    else if ((p.proprio?.base ?? p.id) === "claude") barras = leitura ? [...barrasDoProvedor(leitura.janelas, [], agora), ...barrasPorModelo(leitura.porModelo, agora)] : [];
     else barras = leitura ? barrasDoProvedor(leitura.janelas, leitura.quotasExtras, agora, (leitura.janelas?.length ?? 0) > 0) : [];
     const ativa = (b) => b.uso !== null && b.uso >= 100 && (!b.renovaEm || b.renovaEm > agora);
     const esgotada = barras.some((b) => !b.extra && !b.manual && ativa(b)) || (p.fonte === "manual" && barras.some(ativa));
@@ -130,7 +133,7 @@ export function montarCrachas({ config, ver = () => undefined, lendo = () => fal
         : !leitura && aviso ? aviso.texto
         : !leitura ? (estaLendo ? "lendo…" : "ainda sem leitura")
         : saldos.length ? `saldo ${saldos.map((s) => formatarSaldo(s.total, s.moeda)).join(" · ")}`
-        : plano ?? (p.id === "claude" ? "conta do Claude Code" : "pela fonte local");
+        : plano ?? ((p.proprio?.base ?? p.id) === "claude" ? "conta do Claude Code" : "pela fonte local");
     return {
       id: p.id,
       nome: p.nome,
@@ -138,6 +141,7 @@ export function montarCrachas({ config, ver = () => undefined, lendo = () => fal
       fonte: p.fonte,
       leitor: p.leitor,
       programa: p.programa,
+      ...(p.selo ? { selo: p.selo } : {}),
       ...(p.fundo ? { fundo: true } : {}),
       cor: p.cor ?? null,
       personalizado: p.personalizado,

@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { layout, run, shared, theme } from "herdr";
-import { CHAVE_DA_ORDEM, filhoAtivo, janelasDoLayout, lerOrdemDasJanelas, ordenarJanelas, todasAsJanelas } from "../lib/janela.js";
+import { CHAVE_DA_ORDEM, filhoAtivo, janelasDoLayout, janelasLigadas, lerDesligadas, lerOrdemDasJanelas, ordenarJanelas, todasAsJanelas, valorDasJanelas } from "../lib/janela.js";
 import { efeitoDoArrasto, lerAlvo, passouLimiar, realceDoArrasto } from "../lib/arrasto.js";
 import { publicar } from "../lib/publicar.js";
 import { registro } from "../lib/registro.js";
@@ -25,7 +25,8 @@ export class Painel {
     const t = theme();
     const l = layout();
     // As do núcleo e as dos plugins instalados (MP-b), só as que o layout tem: sem o plugin, a aba não existe.
-    const janelas = ordenarJanelas(janelasDoLayout(l, todasAsJanelas(registro().janelas)), lerOrdemDasJanelas(shared(CHAVE_DA_ORDEM)));
+    const guardado = shared(CHAVE_DA_ORDEM);
+    const janelas = ordenarJanelas(janelasLigadas(janelasDoLayout(l, todasAsJanelas(registro().janelas)), lerDesligadas(guardado)), lerOrdemDasJanelas(guardado));
     // A janela que o stack mostra agora (não confundir com a janela do sistema); sem layout, a primeira.
     const mostrada = filhoAtivo(l, "janelas") ?? janelas[0]?.id;
     const cena = { janelas: janelas.map((j) => j.id) };
@@ -63,7 +64,7 @@ export class Painel {
           const a = this.arrasto;
           this.arrasto = null;
           const efeito = a?.movendo && a.alvo === chave ? efeitoDoArrasto(a, lerAlvo(chave), cena) : null;
-          if (efeito?.acao === "moverJanela") publicar(CHAVE_DA_ORDEM, { v: 1, ordem: efeito.ordem });
+          if (efeito?.acao === "moverJanela") publicar(CHAVE_DA_ORDEM, valorDasJanelas(shared(CHAVE_DA_ORDEM), { ordem: efeito.ordem }));
           if (a) k.notify();
         })
         .on_click(() => run("layout.select", { stack: "janelas", child: j.id }))

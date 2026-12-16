@@ -77,7 +77,7 @@ it.skipIf(!temBancadaDeJanela())("arrastar uma aba, um agente e uma aba do paine
 
     // 3. o primeiro agente da barra sobre o terceiro: a ordem nova fica gravada por espaço. Sem ordem gravada, a barra
     // segue a das abas (o `agents()` do herdr vem na ordem delas): depois do passo 2b ela mostra B, A, C.
-    const chave = chaveDoEspaco({ folder: pasta, machine: null });
+    const chave = chaveDoEspaco(((await j.ls()).spaces ?? []).find((s: any) => s.name === "loja"));
     const porTitulo = (t: string) => [...titulos()].find(([, titulo]) => titulo === t)![0];
     const [a, b, c] = ["[U2-A] Um", "[U2-B] Dois", "[U2-C] Tres"].map(porTitulo);
     const indo2 = j.arrastarEm(P.agenteX, P.agenteY[0], P.agenteX, P.agenteY[2], 900);
@@ -92,7 +92,7 @@ it.skipIf(!temBancadaDeJanela())("arrastar uma aba, um agente e uma aba do paine
     await j.captura(join(capturas, "u2-arrasto-painel.png"));
     await indo3;
     await expect.poll(() => guardado(j!)["jsmd-herdr.ordemJanelas"], { timeout: 5000 })
-      .toEqual({ v: 1, ordem: ["git", "worktrees", "arquivos", "branches", "epicos", "entrada", "contas"] });
+      .toEqual({ v: 1, ordem: ["git", "worktrees", "arquivos", "branches", "entrada", "contas"] });
     await dorme(600);
     await j.captura(join(capturas, "u2-depois.png"));
     expect((await j.status()).errors).toEqual([]);

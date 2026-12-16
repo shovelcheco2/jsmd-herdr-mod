@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  adicionarRegra, apagarPasta, atribuir, caminhoDoEspaco, chaveDaPasta, chaveDoEspaco, criarPasta, dentro, dobrarEspaco, dobrarPasta, espacoEstaDobrado,
+  adicionarRegra, apagarPasta, atribuir, caminhoDoEspaco, chaveAntigaDoEspaco, chaveDaPasta, chaveDoEspaco, ehChaveDeId, criarPasta, dentro, dobrarEspaco, dobrarPasta, espacoEstaDobrado,
   gerarIdPasta, lerPastas, pastaInicial, migrarEscopo, migrarPerfis, moverPasta, mudarCor, pastaDoEspaco, removerRegra, renomearPasta,
   soltarAtribuicao,
 } from "../../mod/jsmd-herdr/lib/pastas.js";
@@ -22,11 +22,28 @@ function comPastas(...nomes: string[]) {
 const ids = (e: any) => e.pastas.map((p: any) => p.id);
 
 describe("chaves e dentro", () => {
-  it("chaveDoEspaco: pasta sem barra final, máquina, ou id", () => {
-    expect(chaveDoEspaco(esp("s1", "/r/app"))).toBe('[null,"/r/app"]');
-    expect(chaveDoEspaco(esp("s1", "/r/app/"))).toBe('[null,"/r/app"]');
-    expect(chaveDoEspaco(esp("s1", "/", { machine: "w" }))).toBe('["w","/"]');
+  it("chaveDoEspaco: máquina e id, com ou sem pasta (HERDR-77)", () => {
+    expect(chaveDoEspaco(esp("s1", "/r/app"))).toBe('[null,"id:s1"]');
+    expect(chaveDoEspaco(esp("s1", "/", { machine: "w" }))).toBe('["w","id:s1"]');
     expect(chaveDoEspaco(esp("s5", ""))).toBe('[null,"id:s5"]');
+  });
+  it("chaveAntigaDoEspaco: a da pasta (até a v0.2.0), sem barra final; sem pasta, a do id", () => {
+    expect(chaveAntigaDoEspaco(esp("s1", "/r/app/"))).toBe('[null,"/r/app"]');
+    expect(chaveAntigaDoEspaco(esp("s1", "/", { machine: "w" }))).toBe('["w","/"]');
+    expect(chaveAntigaDoEspaco(esp("s5", ""))).toBe('[null,"id:s5"]');
+    expect(ehChaveDeId('[null,"id:s1"]')).toBe(true);
+    expect(ehChaveDeId('[null,"/r/app"]')).toBe(false);
+    expect(ehChaveDeId("lixo")).toBe(false);
+  });
+  it("pastaDoEspaco: a atribuição pelo id vence; sem ela, a da chave antiga ainda vale (até a migração)", () => {
+    const e = { ...comPastas("A", "B"), atribuicoes: { '[null,"/r/app"]': "p-id000001" } };
+    expect(pastaDoEspaco(e, esp("s1", "/r/app"))).toEqual({ pasta: "p-id000001", por: "arrasto" });
+    const e2 = { ...e, atribuicoes: { ...e.atribuicoes, '[null,"id:s1"]': "p-id000002" } };
+    expect(pastaDoEspaco(e2, esp("s1", "/r/app"))).toEqual({ pasta: "p-id000002", por: "arrasto" });
+  });
+  it("dois espaços na mesma pasta têm chaves diferentes (HERDR-77)", () => {
+    expect(chaveDoEspaco(esp("s1", "/a"))).not.toBe(chaveDoEspaco(esp("s2", "/a")));
+    expect(chaveDoEspaco(esp("s1", "/a", { machine: "w" }))).not.toBe(chaveDoEspaco(esp("s2", "/a", { machine: "w" })));
   });
   it("chaveDaPasta", () => {
     expect(chaveDaPasta(null, "/a/b/")).toBe('[null,"/a/b"]');

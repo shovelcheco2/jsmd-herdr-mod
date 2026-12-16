@@ -1,5 +1,8 @@
 // Os rótulos e os nomes de terminal de um épico, puros e sem dependência: quem os usa é o ciclo do gestor
-// (`gestor.js`, que os reexporta) e o programa de tickets (`scripts/tickets.mjs`, que não carrega o registro de plugins).
+// (`gestor.js`, que os reexporta) e o programa de tickets (`tickets.mjs`, que não carrega o registro de plugins).
+
+/** O programa de tickets do plugin, relativo à casa do herdr-app. */
+export const SCRIPT_DE_TICKETS = "mods/jsmd-herdr/plugins/fluxo/tickets.mjs";
 
 // `pasta`: o id da pasta do épico; quem roda em segundo plano (sem espaço) não tem outro jeito de dizer de que pasta é,
 // e a fila usa o rótulo para pô-lo no escopo dela (fatia P).

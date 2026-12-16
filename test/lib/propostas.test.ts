@@ -3,7 +3,7 @@
 // descartar some com a proposta e solta quem dependia dela, com aviso. Dependência por id: o ticket com dependência
 // fora de "pronto" não começa.
 import { describe, expect, it } from "vitest";
-import * as modelo from "../../mod/jsmd-herdr/lib/epico.js";
+import * as modelo from "../../mod/jsmd-herdr/plugins/fluxo/epico.js";
 
 const { aprovarProposta, dependenciasAbertas, descartarProposta, escrever, iniciar, ler, mover, novaProposta, novoEpico, novoTicket, reconciliar, resumo, resumoDaProposta } =
   modelo as any;

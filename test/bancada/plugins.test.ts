@@ -58,6 +58,7 @@ describe.skipIf(!temBancadaDeJanela())("plugins embutidos na janela isolada", ()
       nucleo,
       preparar: (casa) => {
         instalar({ casa });
+        instalarPlugins({ casa, nomes: ["fluxo"] }); // a seção Gestor e equipe é do fluxo; os provedores testados entram depois
         const sh = JSON.parse(readFileSync(join(casa, "shared.json"), "utf8"));
         sh["jsmd-herdr.pastas"] = { v: 1, atribuicoes: {}, pastas: [{ id: "p-loja", nome: "Loja", cor: "ansi2", dobrada: false, regras: [{ tipo: "caminho", caminho: raiz, maquina: null }] }] };
         sh["jsmd-herdr.escopo"] = { v: 1, escopo: null, ultimo: {} };

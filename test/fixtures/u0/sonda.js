@@ -7,6 +7,8 @@ export default class Sonda extends View {
   init() {
     this.ultima = new Map();
     this.amostras = [];
+    // Marca desta cópia: depois de reiniciar a janela, `u0.vivos` com outra marca é leitura nova, não a que ficou no shared.
+    this.instancia = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   render() {
@@ -20,6 +22,7 @@ export default class Sonda extends View {
       this.amostras.push(amostra);
       publicar("u0.titulos", this.amostras);
     }
+    publicar("u0.vivos", { instancia: this.instancia, agentes: agents().map((a) => ({ terminal: a.address, espaco: a.space, agente: a.title })) });
     return div();
   }
 }

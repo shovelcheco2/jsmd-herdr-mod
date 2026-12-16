@@ -13,6 +13,7 @@ import {
 } from "../lib/arquivadas.js";
 import { reconciliarGuardados, removerGuardado, snapshotDoEspaco } from "../lib/guardados.js";
 import { atribuir, caminhoDoEspaco, chaveDoEspaco, lerPastas, migrarEscopo, migrarPerfis, pastaDoEspaco, pastaInicial } from "../lib/pastas.js";
+import { migrarChaves, transferirChave } from "../lib/chaves-espaco.js";
 import { lerUi } from "../lib/interface.js";
 import { esquecerPasta, faltaLer, lerRepos, repoDaPasta } from "../lib/repos.js";
 import { leitorDeRepos } from "../lib/repos-do-mod.js";
@@ -111,10 +112,49 @@ export function sincronizarGuardados(c, anterior) {
   return c.espacos.map((s) => snapshotDoEspaco(s, c.info.get(s.id))).filter(Boolean);
 }
 
+// Guardados reabertos pelo mod, à espera do espaço novo (que nasce com outro id): quando ele aparece, `manterChaves`
+// passa para a chave dele o que estava na do guardado. Fica no módulo (um só para todas as cópias); vale 10 s.
+let reaberturas = [];
+const semBarraFinal = (c) => (typeof c === "string" ? c.replace(/\/+$/, "") || "/" : null);
+
 /** Reabre um espaço guardado com o nome, a pasta e a máquina de antes; a linha de guardado sai. */
-export function reabrirEspacoGuardado(g) {
+export function reabrirEspacoGuardado(g, agora = Date.now()) {
+  // O nome também casa (o `space.new` leva `name: g.nome`): um `+` aberto na mesma pasta nesses 10 s não leva os dados.
+  // Guardado sem nome casa só por pasta e máquina.
+  const nome = typeof g.nome === "string" && g.nome !== "" ? g.nome : null;
+  reaberturas.push({ de: g.chave, ids: new Set((spaces() ?? []).map((s) => s.id)), pasta: semBarraFinal(g.pasta), maquina: g.maquina ?? null, nome, ate: agora + 10_000 });
   run("space.new", { name: g.nome, folder: g.pasta ?? undefined, machine: g.maquina ?? undefined });
   mudarPastas((e) => removerGuardado(e, g.chave));
+}
+
+/**
+ * Chamado pelo `topo` a cada desenho: a chave do espaço é o id (B2 da issue #1). Converte o que foi gravado pela
+ * pasta, poda ids mortos e passa ao espaço reaberto o que era do guardado (`lib/chaves-espaco.js`). Só publica o que
+ * mudou.
+ */
+export function manterChaves(c, agora = Date.now()) {
+  if (checking()) return;
+  reaberturas = reaberturas.filter((r) => agora <= r.ate);
+  const antes = {
+    pastas: lerPastas(shared(CHAVES.pastas)),
+    ordem: lerOrdem(shared(CHAVES.ordem)),
+    escopo: lerEscopo(shared(CHAVES.escopo)),
+    arquivadas: lerArquivadas(shared(CHAVES.arquivadas)),
+  };
+  let e = antes;
+  for (const r of [...reaberturas]) {
+    const novo = c.espacos.find((s) => !r.ids.has(s.id) && semBarraFinal(s.folder) === r.pasta && (s.machine ?? null) === r.maquina
+      && (r.nome === null || s.name === r.nome));
+    if (!novo) continue;
+    e = transferirChave(e, r.de, chaveDoEspaco(novo));
+    reaberturas = reaberturas.filter((x) => x !== r);
+  }
+  const ags = agents() ?? [];
+  e = migrarChaves(e, c.espacos, { agentes: ags.length ? ags : null, protegidas: new Set(reaberturas.map((r) => r.de)) });
+  if (e.pastas !== antes.pastas) publicar(CHAVES.pastas, e.pastas);
+  if (e.ordem !== antes.ordem) publicar(CHAVES.ordem, e.ordem);
+  if (e.escopo !== antes.escopo) publicar(CHAVES.escopo, e.escopo);
+  if (e.arquivadas !== antes.arquivadas) publicar(CHAVES.arquivadas, e.arquivadas);
 }
 
 /** Retoma uma sessão arquivada numa aba nova do espaço (ou num espaço novo) e a tira das arquivadas. */
@@ -433,6 +473,8 @@ let pedidoDeEspaco = null;
 /**
  * Abre um espaço novo sem perguntar nada. `idPasta`: a pasta onde ele nasce (undefined = a do escopo, senão a do
  * espaço à frente; null = fora de pasta). A pasta (folder) vem de `pastaInicial`.
+ * @param {string | null} [idPasta]
+ * @param {number} [agora]
  */
 export function novoEspaco(idPasta = undefined, agora = Date.now()) {
   const c = cena();
@@ -481,10 +523,10 @@ export const abrirDialogoDaPasta = (id = null) =>
 /** O menu do `+` ao lado do escopo na barra: Nova pasta ou Novo espaço (ajustes de 2026-12-05). */
 export const abrirMenuCriar = () =>
   openOverlay({ mod: "jsmd-herdr", kind: "popup", width: 220, height: 88, props: { view: "pasta", modo: "criar" } });
-/** O menu do botão direito de uma linha de agente: ir, arquivar a sessão, guardar a aba, fechar. */
+/** O menu do botão direito de uma linha de agente: ir, copiar o ID e arquivar a sessão, guardar a aba, fechar. */
 export const abrirMenuDoAgente = ({ address, nome, tab, espaco, folder, machine, programa, estado, remoto = false }) =>
   openOverlay({
-    mod: "jsmd-herdr", kind: "popup", width: 240, height: remoto ? 200 : 230,
+    mod: "jsmd-herdr", kind: "popup", width: 240, height: remoto ? 200 : 260,
     props: { view: "pasta", modo: "agente", agente: { address, nome, tab, espaco, folder, machine, programa, estado, ...(remoto ? { remoto: true } : {}) } },
   });
 

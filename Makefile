@@ -14,6 +14,7 @@ test: ## Testes (Vitest); sobem um core e um herdr-app isolados
 check: ## Testes, typecheck e a varredura de regras do mod
 	@command -v xvfb-run >/dev/null && command -v herdr-app >/dev/null || echo "AVISO: sem xvfb-run ou sem herdr-app, os testes de janela e o herdr-app check serão PULADOS"
 	npm test
+	npm run test:puro
 	npm run typecheck
 	npm run varredura
 

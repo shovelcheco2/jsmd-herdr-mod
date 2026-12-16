@@ -9,13 +9,13 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { instalar } from "../../instalar.ts";
+import { instalar, instalarPlugins } from "../../instalar.ts";
 import { mesclarTeclas, TECLAS } from "../../mod/jsmd-herdr/lib/teclas.js";
 import { abrirJanela, temBancadaDeJanela, type Janela } from "./app.ts";
 import { nucleoIsolado, type NucleoIsolado } from "./nucleo.ts";
 
 const FALSO = join(import.meta.dirname, "../fixtures/m3/claude-falso.mjs");
-const TICKETS = join(import.meta.dirname, "../../mod/jsmd-herdr/scripts/tickets.mjs");
+const TICKETS = join(import.meta.dirname, "../../mod/jsmd-herdr/plugins/fluxo/tickets.mjs");
 const dorme = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const ate = async (f: () => Promise<boolean> | boolean, ms = 30_000, oQue = "a condição") => {
   const limite = Date.now() + ms;
@@ -55,6 +55,7 @@ describe.skipIf(!temBancadaDeJanela())("M7: o planejador falso na janela isolada
       nucleo,
       preparar: (casa) => {
         instalar({ casa });
+        instalarPlugins({ casa, nomes: ["fluxo"] }); // Épicos e o planejador são do plugin fluxo (G01b)
         writeFileSync(join(casa, "keys.json"), mesclarTeclas(null, TECLAS).texto);
         const sh = JSON.parse(readFileSync(join(casa, "shared.json"), "utf8"));
         sh["jsmd-herdr.pastas"] = {

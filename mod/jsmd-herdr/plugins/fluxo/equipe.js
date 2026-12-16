@@ -5,9 +5,9 @@
 // Os programas são o Claude (núcleo) e os dos plugins instalados (D79): cada plugin traz o padrão e o argv do seu. O
 // que a equipe guarda de um programa cujo plugin saiu NÃO se perde (fica dormente em `lerEquipe`/`equipeGuardada`);
 // o gestor, as orientações e a escolha de provedores só veem os instalados (`equipeDaPasta`).
-import { igual } from "./igual.js";
-import { IDS_DOS_PLUGINS_NOSSOS } from "./plugins.js";
-import { registro } from "./registro.js";
+import { igual } from "../../lib/igual.js";
+import { IDS_DOS_PLUGINS_NOSSOS } from "../../lib/plugins.js";
+import { registro } from "../../lib/registro.js";
 
 const CLAUDE = {
   programa: "claude", nome: "Claude",
@@ -32,9 +32,9 @@ export const PADROES = {
   tetoUso5h: 80,
 };
 
-const ERRO_DE_ID = new Set(["__proto__", "constructor", "prototype"]);
-const RE_MODELO = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,79}$/;
-const RE_ESFORCO = /^[A-Za-z0-9_-]{1,16}$/;
+export const ERRO_DE_ID = new Set(["__proto__", "constructor", "prototype"]);
+export const RE_MODELO = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,79}$/;
+export const RE_ESFORCO = /^[A-Za-z0-9_-]{1,16}$/;
 const MAX_QUANDO = 300;
 const MAX_INSTRUCOES = 4000;
 
@@ -49,6 +49,8 @@ const padraoDe = (programa) => ({ ...(doPrograma(programa)?.padrao ?? { programa
 // Quem a normalização aceita: `guardavel` (o que se grava: os instalados e os dos plugins nossos, para não perder o de
 // um plugin que saiu) ou `instalado` (o que se usa).
 const guardavel = (programa) => programaInstalado(programa) || IDS_DOS_PLUGINS_NOSSOS.includes(programa);
+/** O programa se guarda (instalado, ou de um plugin nosso que saiu): o que o catálogo também aceita. */
+export const programaGuardavel = guardavel;
 const instalado = (programa) => programaInstalado(programa);
 
 function membro(bruto, programaPadrao, aceita = guardavel) {
@@ -84,7 +86,8 @@ function pasta(bruta, aceita = guardavel) {
   return { gestor, trabalhadores, provedores, ...limitesDe(b) };
 }
 
-function limitesDe(b) {
+/** Os limites e os textos da pasta, normalizados (compartilhados com o catálogo). */
+export function limitesDe(b) {
   return {
     simultaneos: inteiro(b.simultaneos, 1, 8, PADROES.simultaneos),
     worktree: b.worktree === "mesma" ? "mesma" : PADROES.worktree,

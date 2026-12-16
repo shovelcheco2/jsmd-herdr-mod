@@ -11,6 +11,7 @@ import { fx, zerar } from "../calco/herdr.js";
 import { montar } from "../calco/montar.ts";
 import { TODOS } from "../plugins.ts";
 import portas from "../../mod/jsmd-herdr/plugins/portas/plugin.js";
+import fluxo from "../../mod/jsmd-herdr/plugins/fluxo/plugin.js";
 
 const ids = (el: any): string[] => (el && typeof el === "object" && el.filhos ? [el.elId, ...el.filhos.flatMap(ids)] : []);
 
@@ -55,7 +56,7 @@ describe("só com o Claude: a linha que leva ao gerenciador (B6)", () => {
   });
 
   it("Gestor e equipe: 'Só o Claude está instalado nesta máquina.' e o botão troca para a seção Plugins", async () => {
-    usarPlugins([]);
+    usarPlugins([fluxo]); // a seção é do plugin fluxo; nenhum provedor além do Claude
     const m = montar(JsmdHerdr, { props: { view: "config", overlay: "o1", secao: "gestor" } });
     await m.assentar();
     const a = m.render();

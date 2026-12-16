@@ -16,9 +16,9 @@ describe("barras e textos", () => {
       AGORA,
     );
     expect(b).toEqual([
-      { id: "5h", rotulo: "5h", uso: 42, renovaEm: AGORA + H, detalhe: null, extra: false, manual: false },
-      { id: "7d", rotulo: "7d", uso: 0, renovaEm: null, detalhe: null, extra: false, manual: false },
-      { id: "q", rotulo: "Saldo", uso: 25, renovaEm: null, detalhe: "US$ 5 / 20", extra: false, manual: true },
+      { id: "5h", rotulo: "5h", uso: 42, renovaEm: AGORA + H, detalhe: null, extra: false, manual: false, origem: "janela" },
+      { id: "7d", rotulo: "7d", uso: 0, renovaEm: null, detalhe: null, extra: false, manual: false, origem: "janela" },
+      { id: "q", rotulo: "Saldo", uso: 25, renovaEm: null, detalhe: "US$ 5 / 20", extra: false, manual: true, origem: "quota" },
     ]);
   });
 
@@ -81,6 +81,16 @@ describe("crachás", () => {
     expect(por.fireworks.visivel).toBe(false);
     expect(crachasVisiveis({ config, ver, agora: AGORA }).map((c) => c.id)).not.toContain("fireworks");
     expect(montarCrachas({ config: {}, agora: AGORA })[0]).toMatchObject({ id: "claude", linha: "ainda sem leitura" });
+  });
+
+  it("origem de cada barra: janela, teto por modelo ou quota (extra do CLI)", () => {
+    const leit: any = {
+      claude: { leitura: { janelas: [{ nome: "five_hour", uso: 0.3 }, { nome: "seven_day", uso: 0.7 }], porModelo: [{ nome: "Fable", uso: 0.2 }] }, lidoEm: AGORA },
+      kiro: { leitura: { janelas: [{ nome: "credit", rotulo: "créd", uso: 0.5 }], quotasExtras: [{ id: "bonus", nome: "Bônus", usado: 1, limite: 10, auto: true }] }, lidoEm: AGORA },
+    };
+    const por = Object.fromEntries(montarCrachas({ config: {}, ver: ((id: string) => leit[id]) as any, agora: AGORA }).map((c) => [c.id, c]));
+    expect(por.claude.barras.map((b: any) => b.origem)).toEqual(["janela", "janela", "modelo"]);
+    expect(por.kiro.barras.map((b: any) => b.origem)).toEqual(["janela", "quota"]);
   });
 
   it("idsParaLer: só os visíveis com fonte automática, e as esperas se algum passa pelo delegate", () => {

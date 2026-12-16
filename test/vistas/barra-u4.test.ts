@@ -12,7 +12,7 @@ const agente = (address: string, space: string, tab: string, extra = {}) => ({
   title: "", pane_name: null, seq: 1, pinned: false, focused: false, ...extra,
 });
 const ids = (el: any) => todos(el).map((e: any) => e.elId).filter(Boolean);
-const chaveApi = chaveDoEspaco({ folder: "/w/api", machine: null });
+const chaveApi = chaveDoEspaco({ id: "s-fechado", machine: null }); // o espaço guardado já fechou: o id é o de antes
 
 describe("U4 na barra", () => {
   beforeEach(() => zerar());
@@ -50,7 +50,7 @@ describe("U4 na barra", () => {
   });
 
   it("a sessão arquivada se retoma numa aba nova do espaço e sai da lista", () => {
-    const chave = chaveDoEspaco({ folder: "/w/loja", machine: null });
+    const chave = chaveDoEspaco({ id: "s1", machine: null });
     fx.espacos = [espaco("s1", "loja", { active: true, folder: "/w/loja", tabs: [aba("t1", "um", { active: true })] })];
     fx.agentes = [agente("a1", "s1", "t1")];
     fx.compartilhado["jsmd-herdr.arquivadas"] = { v: 1, porEspaco: { [chave]: [{ programa: "claude", id: "abc-1", titulo: "Revisar login", pasta: "/w/loja", quando: Date.now() }] },
@@ -67,7 +67,7 @@ describe("U4 na barra", () => {
   });
 
   it("HERDR-120: a arquivada sem pasta se retoma na pasta do espaço, não na do terminal em foco", () => {
-    const chave = chaveDoEspaco({ folder: "/w/loja", machine: null });
+    const chave = chaveDoEspaco({ id: "s1", machine: null });
     fx.espacos = [
       espaco("s1", "loja", { active: true, folder: "/w/loja", tabs: [aba("t1", "um", { active: true })] }),
       espaco("s2", "outra", { folder: "/w/outra", tabs: [aba("t2", "dois", { active: true })] }),

@@ -4,12 +4,14 @@ import JsmdHerdr from "../../mod/jsmd-herdr/main.js";
 import { itemDeMenu } from "../../mod/jsmd-herdr/vistas/ui.js";
 import { achar, estilo, texto, todos } from "../calco/gpui-kit.js";
 import { fx, zerar } from "../calco/herdr.js";
+import { zerarLimites } from "../../mod/jsmd-herdr/lib/limites-do-mod.js";
 import { montar } from "../calco/montar.ts";
 import { TODOS } from "../plugins.ts";
 import { aba, espaco } from "./cena.ts";
 
 beforeEach(() => {
   zerar();
+  zerarLimites();
   fx.espacos = [espaco("s", "Loja", { active: true, tabs: [aba("t", "Servidor")] })];
   fx.agentes = Array.from({ length: 10 }, (_, i) => ({
     address: `a${i}`, space: "s", space_name: "Loja", tab: "t", pane: `p${i}`, title: `Agente ${i}`,
@@ -34,7 +36,8 @@ it("dez agentes trabalhando sem Pets não geram elemento, leitura, gravação, p
   expect(ids.filter((id: string) => /(^|-)(pets?|ovo|colecao)(-|$)/i.test(id))).toEqual([]);
   expect(ler.mock.calls.flat().filter((k: string) => k.startsWith("jsmd-herdr.pets"))).toEqual([]);
   expect(fx.chamadas).toMatchObject({ readTextFile: [], writeTextFile: [], exec: [], hc: [], setShared: [] });
-  expect(barra.cx.timers.map(({ tipo, ms }) => [tipo, ms])).toEqual([["every", 60_000]]);
+  // o relógio de 1 min e a vigia dos limites de 5 min (HERDR-100), que não bateu em 2 s
+  expect(barra.cx.timers.map(({ tipo, ms }) => [tipo, ms])).toEqual([["every", 60_000], ["every", 300_000]]);
 });
 
 it("desenha as contribuições do registro à direita do cabeçalho (depois do logo e das setas) e no lugar do ícone de cada linha principal", () => {

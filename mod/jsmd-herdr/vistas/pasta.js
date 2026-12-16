@@ -37,6 +37,8 @@ export class Pasta {
     this.espacoDobrado = Boolean(p.dobrado);
     this.arquivando = false; // "Arquivar sessão" procurando o id da sessão
     this.erroArquivar = null; // o que o último "Arquivar sessão" não conseguiu, escrito no menu
+    this.copiandoId = false; // "Copiar ID da sessão" procurando o id (HERDR-125)
+    this.erroCopiarId = null;
     this.podeDobrarEspaco = Boolean(p.podeDobrar);
     this.pastaId = this.modo === "pasta" && typeof p.pasta === "string" ? p.pasta : null;
     this.overlay = p.overlay;
@@ -384,55 +386,101 @@ export class Pasta {
   }
 
   /**
-   * Arquiva a sessão do agente `ag` (`{ address, nome, espaco, folder, machine, programa, estado }`). O id vem do argv do
-   * terminal, se já traz o de retomada; senão da lista de sessões do programa na pasta, casada pelo título (com mais de
-   * uma candidata, a pessoa escolhe). Enquanto procura, o menu fica aberto dizendo "Arquivando…"; o que não deu fica
-   * escrito nele (sem toast), e o terminal não fecha.
+   * Acha o id da sessão do terminal `term` (programa `programa`, na `pasta`): o do argv, se já traz o de retomada; senão
+   * o da lista de sessões do programa na pasta, casada pelo título. Entrega a `achou(id, cx)` com uma só candidata, a
+   * `escolher(cands)` com mais de uma e a `falhou(erro, cx)` o que não deu; `comecou()` marca a busca, que roda numa
+   * tarefa. `rotulo` e `para` vão nas mensagens ("Arquivar sessão precisa…", "…desta sessão para arquivar.").
    */
-  iniciarArquivar(cx, ag) {
-    const term = (terminals() ?? []).find((x) => x?.address === ag.address);
-    const chaveEspaco = cena().info.get(ag.espaco)?.chave;
-    const programa = term ? programaArquivavel(term.program ?? ag.programa, Boolean(ag.machine)) : null;
-    if (!term || !chaveEspaco || !programa) {
-      this.erroArquivar = "Não deu para arquivar: o terminal ou o espaço já não existem.";
-      return cx.notify();
-    }
-    const titulo = ag.nome ?? term.name ?? "";
-    const pasta = term.cwd ?? ag.folder ?? null;
-    const base = { terminal: ag.address, chaveEspaco, programa, titulo, pasta, nome: titulo };
+  procurarSessao(cx, { term, programa, titulo, pasta }, { rotulo, para }, { comecou, achou, escolher, falhou }) {
     const idArgv = idDoArgv(term.argv);
-    if (idArgv) return this.encerrarEArquivar({ ...base, id: idArgv }, ag.estado);
-    if (!pasta) {
-      this.erroArquivar = "Sem a pasta do terminal, não dá para achar a sessão gravada.";
-      return cx.notify();
-    }
-    this.arquivando = true;
-    this.erroArquivar = null;
+    if (idArgv) return achou(idArgv, cx);
+    if (!pasta) return falhou("Sem a pasta do terminal, não dá para achar a sessão gravada.", cx);
+    comecou();
     cx.notify();
     cx.spawn(async (cx) => {
       let erro = null;
       try {
         const r = await exec(await caminhoDoNode(), [`${appHome()}/${SCRIPT}`, pasta, "--max", String(MAX_POR_PROGRAMA)], { timeout: 15_000 });
-        if (r?.code === 127) erro = "Arquivar sessão precisa do Node.js 18+.";
+        if (r?.code === 127) erro = `${rotulo} precisa do Node.js 18+.`;
         else {
           const cands = candidatas(r?.code === 0 ? lerSessoes(r.stdout)?.[programa] ?? [] : [], titulo);
-          if (!cands.length) erro = "Sem histórico salvo desta sessão para arquivar.";
-          else if (precisaEscolher(cands)) {
-            this.fechar();
-            openOverlay({
-              mod: "jsmd-herdr", kind: "popup", width: 280, height: 56 + cands.length * 30,
-              props: { view: "pasta", modo: "escolher-sessao", escolha: { ...base, estado: ag.estado, cands } },
-            });
-            return;
-          } else return this.encerrarEArquivar({ ...base, id: cands[0].id }, ag.estado);
+          if (!cands.length) erro = `Sem histórico salvo desta sessão para ${para}.`;
+          else if (precisaEscolher(cands)) return escolher(cands);
+          else return achou(cands[0].id, cx);
         }
       } catch (e) {
         erro = `Não deu para ler as sessões: ${e instanceof Error ? e.message : String(e)}`;
       }
-      this.arquivando = false;
-      this.erroArquivar = erro;
-      cx.notify();
+      falhou(erro, cx);
     });
+  }
+
+  /** O terminal do agente `ag`, o programa com sessão (claude/codex local), o título e a pasta; null sem um deles. */
+  sessaoDoAgente(ag) {
+    const term = (terminals() ?? []).find((x) => x?.address === ag.address);
+    const programa = term ? programaArquivavel(term.program ?? ag.programa, Boolean(ag.machine)) : null;
+    if (!term || !programa) return null;
+    const titulo = ag.nome ?? term.name ?? "";
+    return { term, programa, titulo, pasta: term.cwd ?? ag.folder ?? null };
+  }
+
+  /** A escolha entre várias sessões candidatas (`acao`: "arquivar" ou "copiar"). */
+  abrirEscolhaDeSessao(escolha, cands) {
+    this.fechar();
+    openOverlay({
+      mod: "jsmd-herdr", kind: "popup", width: 280, height: 56 + cands.length * 30,
+      props: { view: "pasta", modo: "escolher-sessao", escolha: { ...escolha, cands } },
+    });
+  }
+
+  /**
+   * Arquiva a sessão do agente `ag` (`{ address, nome, espaco, folder, machine, programa, estado }`). O id vem de
+   * `procurarSessao` (com mais de uma candidata, a pessoa escolhe). Enquanto procura, o menu fica aberto dizendo
+   * "Arquivando…"; o que não deu fica escrito nele (sem toast), e o terminal não fecha.
+   */
+  iniciarArquivar(cx, ag) {
+    const s = this.sessaoDoAgente(ag);
+    const chaveEspaco = cena().info.get(ag.espaco)?.chave;
+    if (!s || !chaveEspaco) {
+      this.erroArquivar = "Não deu para arquivar: o terminal ou o espaço já não existem.";
+      return cx.notify();
+    }
+    const base = { terminal: ag.address, chaveEspaco, programa: s.programa, titulo: s.titulo, pasta: s.pasta, nome: s.titulo };
+    this.procurarSessao(cx, s, { rotulo: "Arquivar sessão", para: "arquivar" }, {
+      comecou: () => { this.arquivando = true; this.erroArquivar = null; },
+      achou: (id) => this.encerrarEArquivar({ ...base, id }, ag.estado),
+      escolher: (cands) => this.abrirEscolhaDeSessao({ ...base, estado: ag.estado }, cands),
+      falhou: (erro, k) => { this.arquivando = false; this.erroArquivar = erro; k.notify(); },
+    });
+  }
+
+  /**
+   * "Copiar ID da sessão" (HERDR-125): acha o id como o "Arquivar sessão" e o põe na área de transferência, sem mexer no
+   * terminal. Enquanto procura, o item diz "Procurando…"; o que não deu fica escrito no menu.
+   */
+  iniciarCopiarId(cx, ag) {
+    const s = this.sessaoDoAgente(ag);
+    if (!s) {
+      this.erroCopiarId = "Não deu para copiar: o terminal já não existe.";
+      return cx.notify();
+    }
+    this.procurarSessao(cx, s, { rotulo: "Copiar ID da sessão", para: "copiar o ID" }, {
+      comecou: () => { this.copiandoId = true; this.erroCopiarId = null; },
+      achou: (id, k) => { k.write_to_clipboard(id); this.fechar(); },
+      escolher: (cands) => this.abrirEscolhaDeSessao({ acao: "copiar", titulo: s.titulo }, cands),
+      falhou: (erro, k) => { this.copiandoId = false; this.erroCopiarId = erro; k.notify(); },
+    });
+  }
+
+  /** "Copiar ID da sessão" e o que não deu, no menu do agente. */
+  itemCopiarId(t, cx, ag) {
+    const prog = programaArquivavel(ag.programa, Boolean(ag.machine));
+    const dica = prog ? "Copia o ID desta sessão para a área de transferência"
+      : ag.machine ? "Só funciona em espaços desta máquina" : "Disponível só para sessões locais de Claude Code ou Codex";
+    return v_flex().gap(2)
+      .child(itemDeMenu(t, { id: "copiar-id", rotulo: this.copiandoId ? "Procurando…" : "Copiar ID da sessão", ativo: Boolean(prog) && !this.copiandoId,
+        dica, aoClicar: (_e, k) => this.iniciarCopiarId(k ?? cx, ag) }))
+      .when(Boolean(this.erroCopiarId), (el) => el.child(div().id("erro-copiar-id").px(10).text_size(11.5).text_color(t.ansi1).child(String(this.erroCopiarId))));
   }
 
   /** "Arquivar sessão" e o que não deu, nos dois menus (agente e aba). */
@@ -468,7 +516,7 @@ export class Pasta {
       [{ terminal: ag.address, pinned: !fixado }]))
       .child(div().h(1).flex_none().bg(t.border))
       // o Remote Control não é uma sessão com histórico: não há o que arquivar
-      .when(!ag.remoto, (el) => el.child(this.itemArquivar(t, cx, ag)))
+      .when(!ag.remoto, (el) => el.child(this.itemArquivar(t, cx, ag)).child(this.itemCopiarId(t, cx, ag)))
       .child(itemDeMenu(t, { id: "guardar-aba", rotulo: "Guardar aba",
         dica: "Esconde a aba com o programa rodando (aparece em Guardadas; volta sozinha se precisar de você)",
         aoClicar: this.eDepois(() => run("tab.settle", { id: ag.tab })) }))
@@ -523,14 +571,17 @@ export class Pasta {
         aoClicar: this.eDepois(() => mudarArquivadas((st) => esquecerArquivada(st, p.chaveEspaco, e.id))) }));
   }
 
-  /** Mais de uma sessão gravada casa com o título: a pessoa escolhe qual arquivar. */
+  /** Mais de uma sessão gravada casa com o título: a pessoa escolhe qual arquivar (ou de qual copiar o ID). */
   menuEscolherSessao(t) {
     const e = props()?.escolha ?? {};
+    const copiar = e.acao === "copiar";
     return v_flex().id("escolher-sessao").gap(2)
-      .child(div().px(10).py(4).text_size(11.5).text_color(t.dim).child("Qual sessão arquivar?"))
+      .child(div().px(10).py(4).text_size(11.5).text_color(t.dim).child(copiar ? "Qual sessão copiar?" : "Qual sessão arquivar?"))
       .children((e.cands ?? []).map((s, i) => itemDeMenu(t, {
-        id: `cand-${i}`, rotulo: s.titulo || s.id, dica: `Arquivar a sessão ${s.id}`,
-        aoClicar: () => this.encerrarEArquivar({ ...e, id: s.id, titulo: s.titulo || e.titulo }, e.estado),
+        id: `cand-${i}`, rotulo: s.titulo || s.id, dica: copiar ? `Copiar o ID ${s.id}` : `Arquivar a sessão ${s.id}`,
+        aoClicar: copiar
+          ? (_ev, k) => { k.write_to_clipboard(s.id); this.fechar(); }
+          : () => this.encerrarEArquivar({ ...e, id: s.id, titulo: s.titulo || e.titulo }, e.estado),
       })));
   }
 

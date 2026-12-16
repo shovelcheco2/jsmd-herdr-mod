@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PADROES, acrescentarMembro, padraoDoPrograma, programas, argvDe, bloquearProvedor, definirGestor, definirLimites, editarMembro,
   equipeDaPasta, lerEquipe, liberarProvedor, removerMembro,
-} from "../../mod/jsmd-herdr/lib/equipe.js";
+} from "../../mod/jsmd-herdr/plugins/fluxo/equipe.js";
 
 const congelar = <T,>(v: T): T => {
   if (v && typeof v === "object") for (const x of Object.values(v)) congelar(x);

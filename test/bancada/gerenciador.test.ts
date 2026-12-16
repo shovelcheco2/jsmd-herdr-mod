@@ -66,13 +66,21 @@ describe.skipIf(!temBancadaDeJanela())("gerenciador de plugins na janela isolada
     await dorme(1200);
     await capturar("mpb-painel-sem-portas-contas-dica");
     await semErro();
-    // e a da equipe: só o Claude instalado, a linha que leva à seção Plugins
+    // e a da equipe: só o Claude instalado, a linha que leva à seção Plugins. A seção é do plugin fluxo (G01b): entra só
+    // aqui e sai em seguida, para a lista de instalados (os cliques por posição abaixo) seguir a de antes
+    instalarPlugins({ casa: j.casa, nomes: ["fluxo"], herdrApp: herdrApp() });
+    await dorme(1500);
+    await semErro();
     await j.fazer("jsmd-herdr.topo.config:gestor");
     await ate(temOverlay, 5000, "as configurações");
     await dorme(800);
     await capturar("mpb-equipe-dica");
     await j.teclar("escape");
     await ate(async () => !(await temOverlay()), 5000, "as configurações fecharem");
+    removerPlugins({ casa: j.casa, nomes: ["fluxo"] });
+    await dorme(1500);
+    await semErro();
+    expect(janelasDoLayout()).not.toContain("epicos");
   });
 
   it("o gerenciador lista pelo instalador da cópia local (a seção Plugins aberta pelo topo)", async () => {

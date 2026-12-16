@@ -5,15 +5,21 @@
 // `{"ok":false,"erro":…,"codigo":n}` em stdout, a mensagem em stderr e o código de saída n
 // (1 recusado, 2 uso, 3 não achado, 4 ocupado: a trava não saiu em ~2 s).
 //
-//   epico-novo  --pasta <id> --titulo <t> [--id <id>] [--instrucoes <arquivo>]
+//   epico-novo  --pasta <id> --titulo <t> [--id <id>] [--instrucoes <arquivo>] [--repos <c1,c2 ou array JSON>]
+//               [--espaco <id>] [--pasta-gestor <caminho absoluto>] [--contexto <arquivo>]
 //   instrucoes  --epico <id> --arquivo <arq>                            (troca as instruções do épico; arquivo vazio tira)
+//   contexto    --epico <id> --arquivo <arq>                            (troca o ## Contexto do épico; arquivo vazio tira)
+//   configurar  --epico <id> [--repos <lista>] [--repos-se-vazio <lista>] [--espaco <id>] [--pasta-gestor <caminho>]
+//               (muda só o que veio; `--repos-se-vazio` grava só se o épico ainda não tem repos; devolve `repos` e
+//               `avisos`: os tickets que citam um repositório que saiu da lista, que ficam como estão)
 //   titulo      --epico <id> --titulo <t>                               (troca o título do épico; o id fica)
-//   ticket-novo --epico <id> --titulo <t> [--descricao-arquivo <arq>] [--origem local|entrada] [--responsavel <r>]
+//   ticket-novo --epico <id> --titulo <t> [--descricao-arquivo <arq>] [--origem local|entrada] [--responsavel <r>] [--repos <lista>]
 //               (a origem planejador só vem do aprovar)
 //   listar      [--pasta <id>] [--epico <id>] [--pagina <cursor>]      (abaixo de 1 MiB; `proximo` continua; com
-//                                                                        --epico, traz também as `instrucoes` dele)
+//                                                                        --epico, traz também as `instrucoes` e o `contexto`)
 //   ver         --epico <id> --ticket <id>                              (a descrição: o prompt nunca leva o texto)
 //   iniciar     --epico <id> --ticket <id> --execucao <id> --terminal <t> [--worktree <p>] [--branch <b>] [--responsavel <r>]
+//               [--repos <lista>] [--worktrees <lista>] [--branches <lista>]  (listas na mesma ordem: um par por repositório)
 //   relatar     --epico <id> --ticket <id> --execucao <id> --arquivo <relato>
 //   mover       --epico <id> --ticket <id> --estado <e> [--execucao <id>] [--motivo <t>]
 //   proposta-nova --epico <id> --titulo <t> [--descricao-arquivo <arq>] [--depende <ids, separados por vírgula>]
@@ -26,6 +32,8 @@
 //   reconciliar --epico <id> --terminais <arquivo ou o próprio JSON de `hc ls --json`>
 //               [--terminais-do-epico <o mesmo, de `hc ls --json --label jsmd-herdr.epico=<id>`>]
 //               [--worktrees <arquivo ou a própria saída de `git worktree list --porcelain`>] [--max-voltas <n>]
+//               (vários repositórios: um `--worktrees <repo>=<saída de git -C <repo> worktree list --porcelain>` por
+//               repositório; saída vazia ou com erro do git não limpa nada daquele repositório e volta em `avisos`)
 //   --versao
 // Todo comando aceita `--pasta` para desempatar um id de épico repetido em duas pastas.
 //
@@ -34,14 +42,15 @@
 // processo num ponto, para os testes de queda.
 import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { DADOS } from "../lib/caminhos.js";
-import * as modelo from "../lib/epico.js";
-import { comRotulosDoEpico } from "../lib/rotulos-do-epico.js";
+import { DADOS } from "../../lib/caminhos.js";
+import * as modelo from "./epico.js";
+import { comRotulosDoEpico } from "./rotulos-do-epico.js";
 
 const VERSAO = 1;
 const LIMITE_DA_SAIDA = 900 * 1024;
 const MAX_DESCRICAO = 256 * 1024;
 const MAX_INSTRUCOES = 64 * 1024;
+const MAX_CONTEXTO = 64 * 1024;
 const MAX_RELATO = 4 * 1024 * 1024;
 // AS_TICKETS_MAX_EPICO=<bytes> baixa o teto nos testes (como o AS_TICKETS_QUEDA); nunca sobe acima de 32 MiB.
 const MAX_EPICO = Math.min(32 * 1024 * 1024, Number(process.env.AS_TICKETS_MAX_EPICO) || Infinity);
@@ -75,13 +84,15 @@ const sufixo = () => `${process.pid}-${Math.random().toString(36).slice(2, 10)}`
 // Argumentos
 
 const OPCOES = {
-  "epico-novo": { obrigatorias: ["pasta", "titulo"], opcionais: ["id", "instrucoes"] },
+  "epico-novo": { obrigatorias: ["pasta", "titulo"], opcionais: ["id", "instrucoes", "repos", "espaco", "pasta-gestor", "contexto"] },
   instrucoes: { obrigatorias: ["epico", "arquivo"], opcionais: ["pasta"] },
+  contexto: { obrigatorias: ["epico", "arquivo"], opcionais: ["pasta"] },
+  configurar: { obrigatorias: ["epico"], opcionais: ["pasta", "repos", "repos-se-vazio", "espaco", "pasta-gestor"] },
   titulo: { obrigatorias: ["epico", "titulo"], opcionais: ["pasta"] },
-  "ticket-novo": { obrigatorias: ["epico", "titulo"], opcionais: ["pasta", "descricao-arquivo", "origem", "responsavel"] },
+  "ticket-novo": { obrigatorias: ["epico", "titulo"], opcionais: ["pasta", "descricao-arquivo", "origem", "responsavel", "repos"] },
   listar: { obrigatorias: [], opcionais: ["pasta", "epico", "pagina"] },
   ver: { obrigatorias: ["epico", "ticket"], opcionais: ["pasta"] },
-  iniciar: { obrigatorias: ["epico", "ticket", "execucao", "terminal"], opcionais: ["pasta", "worktree", "branch", "responsavel"] },
+  iniciar: { obrigatorias: ["epico", "ticket", "execucao", "terminal"], opcionais: ["pasta", "worktree", "branch", "responsavel", "repos", "worktrees", "branches"] },
   relatar: { obrigatorias: ["epico", "ticket", "execucao", "arquivo"], opcionais: ["pasta"] },
   mover: { obrigatorias: ["epico", "ticket", "estado"], opcionais: ["pasta", "execucao", "motivo"] },
   reconciliar: { obrigatorias: ["epico", "terminais"], opcionais: ["pasta", "terminais-do-epico", "worktrees", "max-voltas"] },
@@ -90,6 +101,9 @@ const OPCOES = {
   aprovar: { obrigatorias: ["epico", "proposta"], opcionais: ["pasta"] },
   descartar: { obrigatorias: ["epico", "proposta"], opcionais: ["pasta"] },
 };
+
+/** As opções que valem repetidas (cada ocorrência conta; nas outras, a última vence). */
+const REPETIVEIS = { reconciliar: ["worktrees"] };
 
 function lerArgumentos(argv) {
   const [comando, ...resto] = argv;
@@ -102,7 +116,9 @@ function lerArgumentos(argv) {
     const nome = a.slice(2);
     if (nome !== "casa" && !spec.obrigatorias.includes(nome) && !spec.opcionais.includes(nome)) throw uso(`opção desconhecida em ${comando}: --${nome}`);
     if (i + 1 >= resto.length) throw uso(`falta o valor de --${nome}`);
-    o[nome] = resto[++i];
+    const valor = resto[++i];
+    if ((REPETIVEIS[comando] ?? []).includes(nome)) (o[nome] ??= []).push(valor);
+    else o[nome] = valor;
   }
   if (!o.casa) throw uso("falta --casa <casa do herdr-app>");
   for (const n of spec.obrigatorias) if (o[n] === undefined || o[n] === "") throw uso(`${comando} precisa de --${n}`);
@@ -111,7 +127,25 @@ function lerArgumentos(argv) {
   }
   if (o.proposta !== undefined && !modelo.idDeProposta(o.proposta)) throw uso(`--proposta inválida: ${JSON.stringify(o.proposta)} (é p e um número)`);
   if (o.proposta !== undefined && comando === "propostas" && !o.epico) throw uso("propostas --proposta precisa de --epico");
+  if (o.repos !== undefined && o["repos-se-vazio"] !== undefined) throw uso("use --repos ou --repos-se-vazio, não os dois");
+  for (const n of ["repos", "repos-se-vazio"]) if (o[n] !== undefined) o[n] = lerRepos(o[n], `--${n}`);
+  if (comando === "iniciar") {
+    for (const n of ["worktrees", "branches"]) {
+      if (o[n] !== undefined && !modelo.paresLegiveis(o[n])) throw uso(`--${n}: o array JSON não se lê: ${JSON.stringify(o[n])}`);
+    }
+  }
+  if (o["pasta-gestor"] !== undefined && o["pasta-gestor"].trim() && !modelo.caminhoAbsoluto(o["pasta-gestor"].trim())) {
+    throw uso(`--pasta-gestor precisa ser um caminho absoluto: ${JSON.stringify(o["pasta-gestor"])}`);
+  }
   return { comando, o };
+}
+
+/** `--repos`: "c1,c2" ou um array JSON (caminho com vírgula); só caminhos absolutos, no máximo 16. */
+function lerRepos(valor, opcao) {
+  const { repos, invalidos, demais } = modelo.listaDeRepos(valor);
+  if (invalidos.length) throw uso(`${opcao}: repositório precisa ser caminho absoluto: ${invalidos.map((x) => JSON.stringify(x)).join(", ")}`);
+  if (demais) throw uso(`${opcao}: no máximo ${modelo.MAX_REPOS} repositórios (vieram ${repos.length + demais})`);
+  return repos;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -332,6 +366,7 @@ function slug(titulo) {
 const COMANDOS = {
   "epico-novo"(o) {
     const instrucoes = o.instrucoes ? lerTexto(o.instrucoes, MAX_INSTRUCOES, "o arquivo de instruções") : "";
+    const contexto = o.contexto ? lerTexto(o.contexto, MAX_CONTEXTO, "o arquivo de contexto") : "";
     const existe = (id) => subpastas(pastaDosEpicos(o)).some((p) => existsSync(join(pastaDosEpicos(o), p, `${id}.md`)));
     const base = o.id ?? slug(o.titulo);
     for (let n = 1; n < 1000; n++) {
@@ -340,7 +375,9 @@ const COMANDOS = {
         if (o.id) throw recusa(`já existe um épico com o id ${id}`);
         continue;
       }
-      const e = modelo.novoEpico({ id, titulo: o.titulo, pasta: o.pasta, instrucoes, agora: agora() });
+      const e = modelo.novoEpico({
+        id, titulo: o.titulo, pasta: o.pasta, instrucoes, agora: agora(), repos: o.repos ?? [], espaco: o.espaco ?? "", pastaGestor: o["pasta-gestor"] ?? "", contexto,
+      });
       const arquivo = join(pastaDosEpicos(o), o.pasta, `${id}.md`);
       if (!criarExclusivo(arquivo, modelo.escrever(e))) continue;
       return { epico: { id, pasta: o.pasta, titulo: e.titulo, arquivo } };
@@ -354,6 +391,33 @@ const COMANDOS = {
     return { mudou: r.mudou, epico: o.epico };
   },
 
+  contexto(o) {
+    const texto = lerTexto(o.arquivo, MAX_CONTEXTO, "o arquivo de contexto");
+    const r = transacao(o, (e) => modelo.definirContexto(e, texto));
+    return { mudou: r.mudou, epico: o.epico };
+  },
+
+  configurar(o) {
+    const r = transacao(o, (e) => {
+      let atual = e;
+      let mudou = false;
+      let avisos = [];
+      const aplicar = (n) => {
+        if (n.erro) throw recusa(n.erro);
+        atual = n.epico;
+        mudou ||= n.mudou;
+        if (n.avisos) avisos = n.avisos;
+      };
+      // `--repos-se-vazio`: a migração da vista (o épico antigo ganha o repositório da pasta), decidida sob a trava.
+      if (o.repos !== undefined) aplicar(modelo.definirRepos(atual, o.repos));
+      else if (o["repos-se-vazio"] !== undefined && !(atual.repos ?? []).length) aplicar(modelo.definirRepos(atual, o["repos-se-vazio"]));
+      if (o.espaco !== undefined) aplicar(modelo.definirEspaco(atual, o.espaco));
+      if (o["pasta-gestor"] !== undefined) aplicar(modelo.definirPastaGestor(atual, o["pasta-gestor"]));
+      return { epico: atual, mudou, avisos };
+    });
+    return { mudou: r.mudou, epico: o.epico, repos: r.epico.repos ?? [], avisos: r.avisos };
+  },
+
   titulo(o) {
     const r = transacao(o, (e) => modelo.definirTitulo(e, o.titulo));
     return { mudou: r.mudou, epico: o.epico };
@@ -362,7 +426,7 @@ const COMANDOS = {
   "ticket-novo"(o) {
     const descricao = o["descricao-arquivo"] ? lerTexto(o["descricao-arquivo"], MAX_DESCRICAO, "o arquivo de descrição") : "";
     const r = transacao(o, (e) => {
-      const n = modelo.novoTicket(e, { titulo: o.titulo, descricao, origem: o.origem ?? "local", responsavel: o.responsavel, agora: agora() });
+      const n = modelo.novoTicket(e, { titulo: o.titulo, descricao, origem: o.origem ?? "local", responsavel: o.responsavel, agora: agora(), repos: o.repos ?? [] });
       return n.erro ? n : { ...n, mudou: true };
     });
     return { epico: o.epico, ticket: modelo.resumoDoTicket(r.ticket) };
@@ -390,7 +454,7 @@ const COMANDOS = {
       }
       const { tickets, ...cabeca } = modelo.resumo(e);
       // Pedido um épico só (o gestor dele), vão junto as instruções do usuário para ele.
-      const saida = { ...cabeca, ...(o.epico ? { instrucoes: e.instrucoes } : {}), tickets: [] };
+      const saida = { ...cabeca, ...(o.epico ? { instrucoes: e.instrucoes, contexto: e.contexto } : {}), tickets: [] };
       usado += Buffer.byteLength(JSON.stringify(saida)) + 1;
       for (let ti = ei === ei0 ? ti0 : 0; ti < tickets.length; ti++) {
         const tamanho = Buffer.byteLength(JSON.stringify(tickets[ti])) + 1;
@@ -414,7 +478,7 @@ const COMANDOS = {
     const cortado = Buffer.byteLength(t.descricao) > MAX_VER;
     const descricao = cortado ? Buffer.from(t.descricao).subarray(0, MAX_VER).toString("utf8") : t.descricao;
     return {
-      epico: { id: e.id, titulo: e.titulo, pasta: e.pasta, instrucoes: e.instrucoes },
+      epico: { id: e.id, titulo: e.titulo, pasta: e.pasta, instrucoes: e.instrucoes, repos: e.repos, espaco: e.espaco, pastaGestor: e.pastaGestor, contexto: e.contexto },
       ticket: { ...modelo.resumoDoTicket(t), descricao },
       cortado,
     };
@@ -424,6 +488,7 @@ const COMANDOS = {
     const r = transacao(o, (e) => {
       const n = modelo.iniciar(e, o.ticket, {
         execucao: o.execucao, terminal: o.terminal, worktree: o.worktree, branch: o.branch, responsavel: o.responsavel, agora: agora(),
+        repos: o.repos, worktrees: o.worktrees, branches: o.branches,
       });
       return { ...n, antesDeGravar: () => queda("iniciar:antes-de-gravar") };
     });
@@ -535,7 +600,6 @@ const COMANDOS = {
     // `hc ls --json` não traz rótulos: sem a lista do épico, os órfãos não aparecem (o gestor só tem o `hc`).
     const doEpico = o["terminais-do-epico"] === undefined ? [] : comRotulosDoEpico(lerTerminais(o["terminais-do-epico"], "--terminais-do-epico"), o.epico);
     const terminais = juntarTerminais(lerTerminais(o.terminais, "--terminais"), doEpico);
-    const worktrees = o.worktrees === undefined ? null : lerWorktrees(o.worktrees);
     const maxVoltas = o["max-voltas"] === undefined ? modelo.MAX_VOLTAS : Number(o["max-voltas"]);
     if (!Number.isInteger(maxVoltas) || maxVoltas < 0) throw uso(`--max-voltas inválido: ${o["max-voltas"]}`);
     const relatosGravados = new Set();
@@ -544,11 +608,15 @@ const COMANDOS = {
     } catch {
       // sem relatos ainda
     }
+    let avisos = [];
     const r = transacao(o, (e) => {
-      const n = modelo.reconciliar(e, { terminais, worktrees, relatosGravados, maxVoltas, agora: agora() });
+      // A forma de cada `--worktrees` depende dos repositórios do épico (caminho com "="): lida sob a trava.
+      const w = o.worktrees === undefined ? { worktrees: null, avisos: [] } : worktreesDoReconciliar(o.worktrees, e.repos ?? []);
+      avisos = w.avisos;
+      const n = modelo.reconciliar(e, { terminais, worktrees: w.worktrees, relatosGravados, maxVoltas, agora: agora() });
       return { ...n, mudou: n.mudancas.length > 0 };
     });
-    return { epico: o.epico, mudancas: r.mudancas, orfaos: r.orfaos };
+    return { epico: o.epico, mudancas: r.mudancas, orfaos: r.orfaos, ...(avisos.length ? { avisos } : {}) };
   },
 };
 
@@ -582,6 +650,35 @@ function juntarTerminais(todos, doEpico) {
     return doEpicoPorEndereco.get(t.address);
   });
   return [...lista, ...doEpico.filter((t) => !vistos.has(t.address))];
+}
+
+/**
+ * Os `--worktrees` do reconciliar. A forma nova, `<repo>=<saída do git>` (um por repositório), vira um `Map` repo ->
+ * caminhos; o repositório casa pelo mais longo dos do épico seguido de "=" (caminho com "=" no nome), senão até o
+ * primeiro "=". Saída vazia ou com erro do git vira null naquele repositório (não limpa nada dele) e um aviso. A forma
+ * antiga (arquivo ou a saída, sem `repo=`) vale uma vez só; misturar as duas é erro de uso.
+ */
+function worktreesDoReconciliar(valores, reposDoEpico) {
+  const porRepo = new Map();
+  const antigas = [];
+  const avisos = [];
+  for (const v of valores) {
+    const doEpico = [...reposDoEpico].sort((a, b) => b.length - a.length).find((r) => v.startsWith(`${r}=`));
+    const repo = doEpico ?? /^(\/[^\n=]*)=/.exec(v)?.[1] ?? null;
+    const resto = repo === null ? null : v.slice(repo.length + 1);
+    if (resto === null || !(doEpico || !resto.trim() || /^\s*(worktree |\[|fatal:|error:)/.test(resto))) {
+      antigas.push(v);
+      continue;
+    }
+    if (porRepo.has(repo)) throw uso(`--worktrees repetido para o repositório ${repo}`);
+    if (!resto.trim() || /^\s*(fatal|error):/.test(resto)) {
+      porRepo.set(repo, null);
+      avisos.push(`o git não listou as worktrees de ${repo}: nada dele foi limpo`);
+    } else porRepo.set(repo, lerWorktrees(resto));
+  }
+  if (antigas.length > 1) throw uso("--worktrees sem <repo>= vale uma vez só; com vários repositórios, use --worktrees <repo>=<saída> por repositório");
+  if (antigas.length && porRepo.size) throw uso("não misture --worktrees <repo>=<saída> com a forma sem repositório");
+  return { worktrees: antigas.length ? lerWorktrees(antigas[0]) : porRepo, avisos };
 }
 
 /**

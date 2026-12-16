@@ -17,12 +17,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { instalar } from "../../instalar.ts";
-import { equipeDaPasta, lerEquipe } from "../../mod/jsmd-herdr/lib/equipe.js";
-import { argsDoPlanejador, caminhosDoGestor, nomeDoPlanejador, orientacoesEfetivas, primeiraMensagemDoPlanejador } from "../../mod/jsmd-herdr/lib/gestor.js";
+import { instalar, instalarPlugins } from "../../instalar.ts";
+import { equipeDaPasta, lerEquipe } from "../../mod/jsmd-herdr/plugins/fluxo/equipe.js";
+import { argsDoPlanejador, caminhosDoGestor, nomeDoPlanejador, orientacoesEfetivas, primeiraMensagemDoPlanejador } from "../../mod/jsmd-herdr/plugins/fluxo/gestor.js";
 import { nucleoIsolado, type NucleoIsolado } from "./nucleo.ts";
 
-const TICKETS = join(import.meta.dirname, "../../mod/jsmd-herdr/scripts/tickets.mjs");
+const TICKETS = join(import.meta.dirname, "../../mod/jsmd-herdr/plugins/fluxo/tickets.mjs");
 const PASTA = "p-real";
 const EPICO = "real";
 const LIMITE_MS = 5 * 60_000;
@@ -101,6 +101,7 @@ describe.skipIf(!process.env.REAL)("M7 com o claude de verdade: um planejador Ha
     git(repo, "add", ".");
     git(repo, "commit", "-qm", "início");
     instalar({ casa });
+    instalarPlugins({ casa, nomes: ["fluxo"] }); // Épicos e o planejador são do plugin fluxo (G01b)
     nucleo = await nucleoIsolado();
   }, 120_000);
 

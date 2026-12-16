@@ -6,7 +6,8 @@ executado.
 
 ## Herdr (herdr-app)
 
-- **Origem:** Herdr, o herdr-app (tipos da 0.1.19 desde 2026-12-03, conferidos iguais na 0.1.20 em 2026-12-04),
+- **Origem:** Herdr, o herdr-app (tipos da 0.1.21 desde 2026-12-08: só mudou o status de atualização do app, e o global `window` passou do
+  `gpui-kit.d.ts` para o fim do `herdr.d.ts`),
   licença Apache-2.0 (texto em `tipos/LICENSE-herdr-app`, cópia do `LICENSE` que acompanha o binário; como o `tipos/`
   não é instalado, a cópia que vai com o mod é `mod/jsmd-herdr/licencas/herdr-app-LICENSE`).
 - **O que veio (M0, 2026-12-02):**

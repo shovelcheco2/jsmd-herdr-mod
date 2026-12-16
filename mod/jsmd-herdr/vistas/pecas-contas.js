@@ -48,7 +48,8 @@ export function iconeDoProvedor(t, c, tamanho = 16) {
     return div().size(tamanho).flex_none().rounded(Math.round(tamanho / 4)).flex().items_center().justify_center().bg(t.foreground)
       .child(iconeDoPrograma(t, { icon: c.programa, tint: false }, Math.round(tamanho * 0.75)));
   }
-  if (c.programa) return iconeDoPrograma(t, { icon: c.programa, tint: false }, tamanho);
+  // o agente próprio (HERDR-124): o ícone da base com o selo da empresa
+  if (c.programa) return iconeDoPrograma(t, { icon: c.programa, tint: false, ...(c.selo ? { selo: c.selo, proprio: c.id } : {}) }, tamanho);
   return monograma(t, c.nome, corDe(t, c.id), tamanho);
 }
 

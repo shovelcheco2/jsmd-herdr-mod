@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { usarPlugins } from "../../mod/jsmd-herdr/lib/registro.js";
 import JsmdHerdr from "../../mod/jsmd-herdr/main.js";
+import { botaoDeTexto } from "../../mod/jsmd-herdr/vistas/ui.js";
 import { achar, clicar, estilo, texto, todos } from "../calco/gpui-kit.js";
 import { comandar, dispararVigia, fx, vigiasPendentes, zerar } from "../calco/herdr.js";
 import { montar } from "../calco/montar.ts";
 import { acrescentar, normalizar, serializar } from "../../mod/jsmd-herdr/lib/entrada.js";
+import { TODOS } from "../plugins.ts";
 import { espaco } from "./cena.ts";
 import { readFileSync } from "node:fs";
 
@@ -17,7 +20,7 @@ const guardar = (id: string, lista: [string, string, number][]) => {
   fx.arquivos[ARQ(id)] = serializar(e);
 };
 const itens = (id: string) => JSON.parse(fx.arquivos[ARQ(id)]).itens;
-const ticketsChamados = () => fx.chamadas.exec.filter((e: any) => e.args?.[0]?.endsWith("scripts/tickets.mjs")).map((e: any) => e.args.slice(1));
+const ticketsChamados = () => fx.chamadas.exec.filter((e: any) => e.args?.[0]?.endsWith("plugins/fluxo/tickets.mjs")).map((e: any) => e.args.slice(1));
 let epicos: any[];
 let aoCriarTicket: (() => void) | null;
 const montadas: any[] = [];
@@ -268,7 +271,7 @@ describe("entrada: virar ticket", () => {
     await m.assentar();
     expect(ticketsChamados().map((c: string[]) => c[0])).toEqual(["listar"]);
     expect(texto(m.render())).toContain("Dê um título ao épico");
-    m.vista.vista.promocao.titulo.digitar("Onboarding", m.cx);
+    m.vista.vista.telaDePlugin.estado.titulo.digitar("Onboarding", m.cx);
     clicar(m.render(), "promocao-criar", m.cx);
     await m.assentar();
     expect(ticketsChamados().map((c: string[]) => c[0])).toEqual(["listar", "epico-novo", "ticket-novo"]);
@@ -298,15 +301,124 @@ describe("entrada: virar ticket", () => {
     expect(b.tratadores.on_click).toBeUndefined();
   });
 
-  it("o código só cria ticket dentro da confirmação, pelas funções de lib/gestor-do-mod.js (sem duplicar o programa)", () => {
-    const fonte = readFileSync("mod/jsmd-herdr/vistas/entrada.js", "utf8");
+  it("o código só cria ticket dentro da confirmação, pelas funções do gestor-do-mod.js do plugin (sem duplicar o programa)", () => {
+    const fonte = readFileSync("mod/jsmd-herdr/plugins/fluxo/entrada-acoes.js", "utf8");
     expect(fonte).not.toMatch(/\[\s*"(ticket-novo|epico-novo)"/);
     expect(fonte.match(/novoTicket\(/g)).toHaveLength(1);
-    expect(fonte.indexOf("novoTicket(")).toBeGreaterThan(fonte.indexOf("confirmarPromocao(cx) {"));
+    expect(fonte.indexOf("novoTicket(")).toBeGreaterThan(fonte.indexOf("function confirmarPromocao("));
+    // o núcleo não sabe de épico nem de ticket: a promoção inteira é do plugin
+    const nucleo = readFileSync("mod/jsmd-herdr/vistas/entrada.js", "utf8");
+    expect(nucleo).not.toMatch(/gestor-do-mod|tickets-do-mod|novoTicket|novoEpico|promocao/);
   });
 
   it("o clique não espera: gravar e promover correm numa tarefa (o cx do clique morre no primeiro await)", () => {
     const fonte = readFileSync("mod/jsmd-herdr/vistas/entrada.js", "utf8");
-    expect(fonte).not.toMatch(/async (aplicar|salvarEdicao|confirmarPromocao)\(/);
+    expect(fonte).not.toMatch(/async (aplicar|salvarEdicao)\(/);
+    expect(readFileSync("mod/jsmd-herdr/plugins/fluxo/entrada-acoes.js", "utf8")).not.toMatch(/async function (confirmarPromocao|comecarPromocao)\(/);
+  });
+});
+
+describe("entrada: ações de plugin (entrada.acoes)", () => {
+  afterEach(() => { usarPlugins(TODOS); });
+
+  it("insere no rodapé do cartão elemento único, lista de elementos e ignora null; passa pasta, chave, cx, recarregar e avisar", async () => {
+    const chamadas: { pasta: any; chave: any; itemId: string; temCx: boolean }[] = [];
+    const f1 = vi.fn((t: any, item: any, ctx: any) => {
+      chamadas.push({ pasta: ctx.pasta, chave: ctx.chave, itemId: item.id, temCx: Boolean(ctx.cx) });
+      if (item.id !== "a") return null;
+      return botaoDeTexto(t, {
+        id: `sonda-um-${ctx.chave}-${item.id}`, rotulo: "Ação 1", dica: "Primeira ação",
+        aoClicar: () => ctx.avisar(`aviso de ${item.id}`),
+      });
+    });
+    const f2 = vi.fn((t: any, item: any, ctx: any) => [
+      botaoDeTexto(t, {
+        id: `sonda-l1-${ctx.chave}-${item.id}`, rotulo: "Lista 1", dica: "Item 1 da lista",
+        aoClicar: () => ctx.recarregar(),
+      }),
+      null,
+      botaoDeTexto(t, {
+        id: `sonda-l2-${ctx.chave}-${item.id}`, rotulo: "Lista 2", dica: "Item 2 da lista",
+        aoClicar: () => {},
+      }),
+    ]);
+    const f3 = vi.fn(() => null);
+    usarPlugins([...TODOS, { id: "sonda", entrada: { acoes: [f1, f2, f3] } }]);
+
+    const m = await abrir();
+    const a = m.ultimo();
+    expect(chamadas.some((c) => c.pasta === "p-web" && c.chave === "p-web" && c.itemId === "a" && c.temCx)).toBe(true);
+    const rodapeA = achar(a, "item-p-web-a").filhos[1];
+    expect(rodapeA.filhos.map((f: any) => f.elId).filter(Boolean)).toEqual([
+      "editar-p-web-a", "apagar-p-web-a", "virar-p-web-a",
+      "sonda-um-p-web-a", "sonda-l1-p-web-a", "sonda-l2-p-web-a",
+    ]);
+    const rodapeB = achar(a, "item-p-web-b").filhos[1];
+    expect(rodapeB.filhos.map((f: any) => f.elId).filter(Boolean)).toEqual([
+      "editar-p-web-b", "apagar-p-web-b", "virar-p-web-b",
+      "sonda-l1-p-web-b", "sonda-l2-p-web-b",
+    ]);
+
+    clicar(a, "sonda-um-p-web-a", m.cx);
+    await m.assentar();
+    expect(texto(m.ultimo())).toContain("aviso de a");
+
+    guardar("p-web", [["a", "texto recarregado pelo plugin", 1000]]);
+    clicar(m.ultimo(), "sonda-l1-p-web-a", m.cx);
+    await m.assentar();
+    expect(texto(m.ultimo())).toContain("texto recarregado pelo plugin");
+
+    // fora de pasta: pasta é null e chave é "fora"
+    fx.compartilhado["jsmd-herdr.escopo"] = { v: 1, escopo: null, ultimo: {} };
+    guardar("fora", [["z", "item solto", 200]]);
+    m.render();
+    await m.assentar();
+    expect(chamadas.some((c) => c.pasta === null && c.chave === "fora" && c.itemId === "z")).toBe(true);
+  });
+
+  it("erro lançado por callback de entrada.acoes fica isolado e não quebra o cartão nem os outros plugins", async () => {
+    usarPlugins([
+      ...TODOS,
+      { id: "ruim", entrada: { acoes: [() => { throw new Error("falha no plugin"); }] } },
+      {
+        id: "bom",
+        entrada: {
+          acoes: [(t: any, item: any, ctx: any) => botaoDeTexto(t, {
+            id: `bom-${ctx.chave}-${item.id}`, rotulo: "Segue vivo", dica: "Plugin íntegro", aoClicar: () => {},
+          })],
+        },
+      },
+    ]);
+
+    const m = await abrir();
+    const a = m.ultimo();
+    const cartao = achar(a, "item-p-web-a");
+    expect(texto(cartao)).toContain("primeiro item da web");
+    expect(achar(cartao, "editar-p-web-a")).toBeTruthy();
+    expect(achar(cartao, "virar-p-web-a")).toBeTruthy();
+    expect(achar(cartao, "bom-p-web-a")).toBeTruthy();
+  });
+
+  it("com usarPlugins([]), nenhuma ação extra existe e nada a mais é lido, gravado ou agendado", async () => {
+    usarPlugins([]);
+    const m = await abrir();
+    const a = m.ultimo();
+    const rodapeA = achar(a, "item-p-web-a").filhos[1];
+    // sem o plugin fluxo, nem "Virar ticket" nem "ver no épico"
+    expect(rodapeA.filhos.map((f: any) => f.elId).filter(Boolean)).toEqual(["editar-p-web-a", "apagar-p-web-a"]);
+    expect(texto(a)).not.toMatch(/Virar ticket|ver no épico/);
+    expect(fx.chamadas.readTextFile.map((c: any) => c.caminho)).toEqual([ARQ("p-web")]);
+    expect(fx.chamadas).toMatchObject({ writeTextFile: [], exec: [], hc: [], setShared: [] });
+    expect(m.cx.timers.map(({ tipo, ms }) => [tipo, ms])).toEqual([["every", 30_000]]);
+  });
+  it("com usarPlugins([]), o item já promovido segue riscado, sem o \"ver no épico\" (que é do plugin fluxo)", async () => {
+    const e = JSON.parse(fx.arquivos[ARQ("p-web")]);
+    e.itens.find((i: any) => i.id === "b").promovido = { epico: "ep-1", ticket: "T-7", em: 1 };
+    fx.arquivos[ARQ("p-web")] = JSON.stringify(e);
+    usarPlugins([]);
+    const m = await abrir();
+    const a = m.ultimo();
+    expect(() => achar(a, "ver-p-web-b")).toThrow();
+    expect(todos(achar(a, "item-p-web-b")).some((x: any) => x.estilos.some(([n]: any) => n === "line_through"))).toBe(true);
   });
 });

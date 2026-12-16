@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, panes, run, shared, spaces, terminals, theme } from "herdr";
 import { comRemotos } from "../lib/remoto.js";
+import { programaDe } from "../lib/agentes-proprios-do-mod.js";
 import { nomeDaAba, painelDaAba } from "../lib/arvore.js";
 import { criarPeriodico } from "../lib/periodico.js";
 import { publicar } from "../lib/publicar.js";
@@ -122,7 +123,7 @@ export class Geral {
       return h_flex().id(`cartao-${tab.id}`).h(ALTURA).w_full().flex_none().when(!quadro, (el) => el.flex_1()).min_w(0).px(12).gap(10).items_start().pt(10).rounded(10)
         .bg(fundo).border(1).border_color(alerta ? t.blocked : espaco.active && tab.active ? t.accent : t.border)
         .cursor_pointer().hover((st) => st.bg(t.hover)).tooltip(`Abrir ${nome}`).on_click(() => abrir(it))
-        .child(iconeDoPrograma(t, agente?.program ?? painel?.program, 20))
+        .child(iconeDoPrograma(t, programaDe(agente?.program ?? painel?.program, agente?.address ?? painel?.terminal), 20))
         .child(v_flex().flex_1().min_w(0).gap(3)
           .child(h_flex().gap(8).items_center().min_w(0)
             .child(div().flex_1().min_w(0).truncate().text_size(13.5).font_weight(600).text_color(t.foreground).child(nome))

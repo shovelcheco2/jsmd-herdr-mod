@@ -1,6 +1,7 @@
 // Cópia de mod/jsmd-herdr/lib/ordem.js (um mod não importa arquivo de outro; test/copias.test.ts confere que não diverge).
-// Ordem manual dos agentes por espaço (`jsmd-herdr.ordemAgentes`, v: 1; a chave é a `chaveDoEspaco`). Puro: quem grava
-// é `mudarOrdem` (vistas/estado.js), por `publicar`.
+// Ordem manual dos agentes por espaço (`jsmd-herdr.ordemAgentes`, v: 1; a chave é a `chaveDoEspaco`, pelo id do
+// espaço: dois espaços da mesma pasta têm ordens separadas). Puro: quem grava é `mudarOrdem` (vistas/estado.js), por
+// `publicar`.
 
 const V = 1;
 

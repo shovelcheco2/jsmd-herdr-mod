@@ -10,6 +10,7 @@ import { criarLeitorDeContas } from "./contas/leitor.js";
 import { caminhoDoNode } from "./node-do-mod.js";
 import { publicar } from "./publicar.js";
 import { registro } from "./registro.js";
+import { lerConfigDosAgentesProprios } from "./agentes-proprios-do-mod.js";
 
 export const CHAVES_DAS_CONTAS = { config: "jsmd-herdr.contas.config", resumo: "jsmd-herdr.contas" };
 
@@ -26,12 +27,17 @@ export const arquivoPadraoDaChaveDe = (id) => (nomeDaChave(id) ? arquivoPadraoDa
  * As fontes do Claude e dos plugins instalados, montadas uma vez por registro (o registro não muda com o mod aberto:
  * instalar ou remover um plugin recarrega o mod).
  */
-let feitas = { de: null, fontes: null };
+let feitas = { de: null, proprios: null, fontes: null };
 export const fontesDasContas = () => {
-  if (feitas.de !== registro()) {
+  const proprios = lerConfigDosAgentesProprios(); // a mesma referência enquanto o `shared` não muda
+  if (feitas.de !== registro() || feitas.proprios !== proprios) {
     feitas = {
       de: registro(),
-      fontes: criarFontes({ registro: registro(), exec, lerArquivo: (c) => readTextFile(c), casa: home, casaDoApp: appHome, nodeDoMod: caminhoDoNode, configDaChave }),
+      proprios,
+      fontes: criarFontes({
+        registro: registro(), exec, lerArquivo: (c) => readTextFile(c), casa: home, casaDoApp: appHome, nodeDoMod: caminhoDoNode, configDaChave,
+        proprios: catalogo().filter((p) => p.proprio).map((p) => ({ id: p.id, base: p.proprio.base, variavel: p.proprio.variavel, valor: p.proprio.valor })),
+      }),
     };
   }
   return feitas.fontes;

@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, checking, exec, focused, home, notify, openOverlay, panes, run, spaces, theme, window } from "herdr";
 import { janelaAtiva } from "../lib/janela.js";
+import { programaDe } from "../lib/agentes-proprios-do-mod.js";
 import { criarDespertador } from "../lib/despertador.js";
 import { criarPeriodico } from "../lib/periodico.js";
 import { criarPresenca } from "../lib/presenca.js";
@@ -230,7 +231,7 @@ export class Worktrees {
               return h_flex().id(`wt-agente-${a.address}`).gap(5).items_center().px(pede ? 5 : 0).py(pede ? 1 : 0).rounded(4)
                 .text_size(11).text_color(pede ? t.foreground : t.muted)
                 .when(pede, (el) => el.bg(translucida(t.blocked, "26", t.raised)))
-                .child(iconeDoPrograma(t, a.program, 12))
+                .child(iconeDoPrograma(t, programaDe(a.program, a.address), 12))
                 .child(div().min_w(0).truncate().child(a.pane_name || a.tab_name || a.program?.name || "agente"))
                 .when(pede, (el) => el.child(div().flex_none().text_color(t.blocked).child(palavraDoEstado("blocked"))));
             })))

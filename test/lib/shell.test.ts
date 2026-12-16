@@ -17,7 +17,7 @@ describe("lib/shell.js", () => {
   it("é a única cópia: gestor.js e orientacoes.js não têm a sua", async () => {
     const { readFileSync } = await import("node:fs");
     for (const f of ["gestor.js", "orientacoes.js", "gestor-do-mod.js", "tickets-do-mod.js"]) {
-      const fonte = readFileSync(new URL(`../../mod/jsmd-herdr/lib/${f}`, import.meta.url), "utf8");
+      const fonte = readFileSync(new URL(`../../mod/jsmd-herdr/plugins/fluxo/${f}`, import.meta.url), "utf8");
       expect(fonte, f).not.toMatch(/replace\(\/'\/g/);
       expect(fonte, f).not.toMatch(/split\("\\n"\)\.filter\(Boolean\)\.at\(-1\)/);
     }

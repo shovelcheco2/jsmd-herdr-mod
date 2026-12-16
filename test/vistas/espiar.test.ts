@@ -17,6 +17,14 @@ beforeEach(() => {
   cena();
 });
 
+describe("vigia dos limites", () => {
+  it("o Espiar não arma a vigia de 5 min (só a barra do layout arma, HERDR-100)", () => {
+    const m = espiar();
+    expect(m.cx.timers.map((t: any) => t.ms)).not.toContain(300_000);
+    expect(montar(JsmdHerdr, { props: { view: "barra" } }).cx.timers.map((t: any) => t.ms)).toContain(300_000);
+  });
+});
+
 describe("faixa da borda", () => {
   it("com a barra escondida, o ponteiro entrando abre o overlay sem moldura, à esquerda, com a vista espiar", () => {
     definirLayout(arvore(true));

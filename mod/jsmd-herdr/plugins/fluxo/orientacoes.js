@@ -5,9 +5,9 @@
 // é por ARQUIVO. A tela do codex só se lê na subida, para achar o diálogo de confiança da pasta (D77, pesquisa 6.12);
 // depois, nunca.
 import { argvDe, equipeDaPasta, lerEquipe } from "./equipe.js";
-import { registro } from "./registro.js";
+import { registro } from "../../lib/registro.js";
 import { ROTULO } from "./rotulos-do-epico.js";
-import { citar as q, linhaDeComando as linha } from "./shell.js";
+import { citar as q, linhaDeComando as linha } from "../../lib/shell.js";
 
 // Onde o mod troca pelo comando que expõe o uso de 5 h (a gente ainda vai expor).
 export const MARCADOR_USO = "{{COMANDO_USO}}";

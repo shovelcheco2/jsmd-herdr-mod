@@ -1,6 +1,8 @@
 // MP-b: a extensão do contrato (lib/plugins.js) para o plugin com tela (Q1, Q2): vistas, janelas do painel e o ponto
 // de extensão da barra; os plugins de pasta própria no índice; e o layout instalado gerado a partir do layout base mais os blocos
 // dos plugins (o herdr mostra erro num bloco de mod ausente e mexe sozinho no `link_handlers`: pesquisa 6.15).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { canonicoDoLayout, gerarIndice, montarLayout, montarRegistro, validarBotoesDoPlugin, validarLayoutDoPlugin } from "../../mod/jsmd-herdr/lib/plugins.js";
 
@@ -79,6 +81,20 @@ describe("gerarIndice com os plugins de pasta própria", () => {
 });
 
 describe("montarLayout", () => {
+  it("o layout base do repositório não tem o bloco Épicos; com o plugin fluxo, ele volta à pilha das janelas (G01b)", () => {
+    const raiz = join(import.meta.dirname, "../..");
+    const base = JSON.parse(readFileSync(join(raiz, "layouts/jsmd-herdr-mod.json"), "utf8"));
+    const fluxo = JSON.parse(readFileSync(join(raiz, "mod/jsmd-herdr/plugins/fluxo/plugin.json"), "utf8"));
+    const temEpicos = (l: unknown) => /"view":"epicos"/.test(JSON.stringify(l));
+    expect(temEpicos(base)).toBe(false);
+    expect(temEpicos(montarLayout(base, []))).toBe(false);
+    const comFluxo = montarLayout(base, [fluxo]);
+    expect(temEpicos(comFluxo)).toBe(true);
+    // o bloco cai no fim da pilha "janelas", como estava no layout base antes de virar plugin
+    const pilha = (n: any): any => (n?.id === "janelas" ? n : (n?.children ?? []).map(pilha).find(Boolean));
+    expect(pilha(comFluxo).children.at(-1)).toEqual(fluxo.layout.janelas[0]);
+  });
+
   it("sem plugin: o layout base igual, sem link_handlers", () => {
     const l = montarLayout(BASE, []);
     expect(l).toEqual(BASE);

@@ -8,14 +8,14 @@
 // terminado sai com 0 e de terminal que não existe, com 3; `hc ls --json` NÃO traz os rótulos (o `terminals()` do mod traz).
 import { ESTADOS, transicaoValida } from "./epico.js";
 import { argvDe } from "./equipe.js";
-import { DADOS, caminhosDe } from "./caminhos.js";
+import { DADOS, caminhosDe } from "../../lib/caminhos.js";
 import { MARCADOR_USO, orientacoesDoGestor, orientacoesDoPlanejador, orientacoesDoTrabalhador } from "./orientacoes.js";
-import { faltaLer, repoDaPasta } from "./repos.js";
-import { linhaDeComando } from "./shell.js";
-import { PAPEL_GESTOR, PAPEL_PLANEJADOR, ROTULO, nomeDoGestor, nomeDoPlanejador } from "./rotulos-do-epico.js";
+import { faltaLer, repoDaPasta } from "../../lib/repos.js";
+import { linhaDeComando } from "../../lib/shell.js";
+import { PAPEL_GESTOR, PAPEL_PLANEJADOR, ROTULO, SCRIPT_DE_TICKETS, nomeDoGestor, nomeDoPlanejador } from "./rotulos-do-epico.js";
 
 // Os rótulos e os nomes do épico moram em `rotulos-do-epico.js` (o programa de tickets os importa sem o resto).
-export { PAPEL_GESTOR, PAPEL_PLANEJADOR, ROTULO, comRotulosDoEpico, nomeDoGestor, nomeDoPlanejador } from "./rotulos-do-epico.js";
+export { PAPEL_GESTOR, PAPEL_PLANEJADOR, ROTULO, SCRIPT_DE_TICKETS, comRotulosDoEpico, nomeDoGestor, nomeDoPlanejador } from "./rotulos-do-epico.js";
 const RE_ID_DA_PASTA = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 /** Onde mora tudo do mod, relativo à casa do herdr-app (`lib/caminhos.js`). */
 export { DADOS };
@@ -72,7 +72,7 @@ export function caminhosDoGestor(casa, idDaPasta, { node = "node" } = {}) {
   return {
     casa: c.casa,
     node,
-    tickets: c.tickets,
+    tickets: `${c.casa}/${SCRIPT_DE_TICKETS}`,
     uso: c.scriptDeUso,
     pastaDoUso: `${c.uso}/claude`,
     relatos: c.relatos,
@@ -190,13 +190,56 @@ export const cwdDoGestor = (cena) => ondeNasceOGestor(cena).cwd;
  * repositório, e o `reconciliar` lê `git worktree list` onde o gestor nasceu: fora de repositório, nada disso funciona.
  * @param {{ cwd: string | null, repo: boolean | null }} onde @param {any} equipe
  */
-export function motivoParaNaoIniciar(onde, equipe) {
+export function motivoParaNaoIniciar(onde, equipe, repos = []) {
   if (!onde?.cwd) return "Sem onde iniciar: abra um espaço desta pasta (no repositório) antes";
   if (onde.repo !== true && (equipe?.worktree ?? "nova") === "nova") {
+    // Épico com repositórios e a pasta do gestor fora deles (G02): até o G05 o gestor só sabe criar worktree no
+    // repositório onde nasce, e as worktrees dele contam como do primeiro repositório do épico.
+    if (repos?.length) {
+      return `${onde.cwd} não é um repositório git, e cada ticket vai numa worktree nova: no lápis do épico, grave a pasta do gestor no primeiro repositório do tópico (${repos[0]}), ou, em Configurações › Gestor e equipe, mude "Cada ticket" para "Mesma pasta"`;
+    }
     const oQue = onde.repo === null ? `Ainda não sei se ${onde.cwd} é um repositório git` : `${onde.cwd} não é um repositório git`;
-    return `${oQue}, e cada ticket vai numa worktree nova: dê à pasta uma regra de repositório ou abra um espaço dela no repositório (ou, em Configurações › Gestor e equipe, mude "Cada ticket" para "Mesma pasta")`;
+    const doTopico = onde.repo === false ? "; ou escolha os repositórios do tópico no lápis do épico" : "";
+    return `${oQue}, e cada ticket vai numa worktree nova: dê à pasta uma regra de repositório ou abra um espaço dela no repositório${doTopico} (ou, em Configurações › Gestor e equipe, mude "Cada ticket" para "Mesma pasta")`;
   }
   return null;
+}
+
+/**
+ * Onde o gestor de um épico nasce (G02): a pasta gravada no épico; senão, com um repositório, ele; com vários, a raiz
+ * comum se ela está ao menos dois níveis abaixo da HOME, senão a pasta de dados do épico (`pastaDeDados`, decisões do
+ * usuário); sem repositórios, `onde` (o `ondeNasceOGestor` da pasta). `{ cwd, repo }`: até o G05, só o primeiro
+ * repositório do épico conta como repositório do gestor (as worktrees da forma antiga são atribuídas a ele).
+ * @param {{ epico: any, onde: { cwd: string | null, repo: boolean | null }, pastaDeDados: string | null, home: string | null }} p
+ * @returns {{ cwd: string | null, repo: boolean | null }}
+ */
+export function pastaDoGestor({ epico, onde, pastaDeDados, home }) {
+  const repos = Array.isArray(epico?.repos) ? epico.repos.filter((r) => typeof r === "string" && r) : [];
+  const gravada = typeof epico?.pastaGestor === "string" ? epico.pastaGestor : "";
+  if (gravada) return { cwd: gravada, repo: repos.length ? gravada === repos[0] : gravada === onde?.cwd ? onde.repo : false };
+  if (repos.length === 1) return { cwd: repos[0], repo: true };
+  if (repos.length > 1) {
+    const partes = repos.map((r) => semBarra(r).split("/").filter(Boolean));
+    const comum = [];
+    for (let i = 0; partes.every((p) => i < p.length && p[i] === partes[0][i]); i++) comum.push(partes[0][i]);
+    const base = semBarra(home ?? "").split("/").filter(Boolean);
+    const dentroDaHome = home && base.length > 0 && base.every((s, i) => comum[i] === s);
+    if (dentroDaHome && comum.length - base.length >= 2) {
+      const cwd = `/${comum.join("/")}`;
+      return { cwd, repo: cwd === repos[0] };
+    }
+    return { cwd: pastaDeDados ?? null, repo: false };
+  }
+  return { cwd: onde?.cwd ?? null, repo: onde?.repo ?? false };
+}
+
+/**
+ * Os repositórios que a vista grava num épico antigo sem `repos` (decisão 12 antiga): a pasta, se é repositório;
+ * nenhum, se não é (a vista avisa); null quando ainda não se sabe (o cache não leu a pasta: nem grava nem avisa).
+ */
+export function reposDaMigracao(onde) {
+  if (onde?.repo === true && onde.cwd) return [onde.cwd];
+  return onde?.repo === null ? null : [];
 }
 
 /** O que matar para parar a árvore: o gestor primeiro (a cascata leva os filhos), depois quem sobrar com o rótulo. */

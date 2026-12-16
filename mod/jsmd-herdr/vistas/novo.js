@@ -6,9 +6,12 @@ import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, focused, knownAgents, openOverlay, props, run, spaces, theme } from "herdr";
 import { caminhoDoNode } from "../lib/node-do-mod.js";
 import { argvDeRetomada, idade, lerSessoes, MAX_POR_PROGRAMA, PROGRAMAS, tituloCurto } from "../lib/sessoes.js";
-import { programaInstalado } from "../lib/equipe.js";
+import { registro } from "../lib/registro.js";
 import { novoEspaco } from "./estado.js";
 import { iconeDoPrograma, icone } from "./ui.js";
+
+/** O programa tem plugin instalado (o Claude sempre tem): lido do registro, sem depender do plugin de gestor. */
+const programaInstalado = (programa) => programa === "claude" || registro().equipe.some((e) => e.programa === programa);
 
 /** Abre o menu "+" para um espaço `{ id, folder, machine }`. Quem liga o botão `+` chama isto. */
 export function abrirMenuNovo(espaco) {

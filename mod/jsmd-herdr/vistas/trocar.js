@@ -7,6 +7,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, checking, closeOverlay, focused, openOverlay, panes, props, shared, theme } from "herdr";
 import { criarDespertador } from "../lib/despertador.js";
+import { programaDe } from "../lib/agentes-proprios-do-mod.js";
 import { iconeDoPrograma, marcaDeEstado } from "./ui.js";
 import { cena, focarTerminal } from "./estado.js";
 import { agentesDoEscopo } from "../lib/escopo.js";
@@ -154,7 +155,7 @@ export class Trocar {
           this.sel = i;
           this.confirmar();
         })
-        .child(iconeDoPrograma(t, a.program, 15))
+        .child(iconeDoPrograma(t, programaDe(a.program, a.address), 15))
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(nome))
         .child(div().flex_none().max_w(140).truncate().text_size(11.5).text_color(t.dim).child(lugar))
         .child(marcaDeEstado(t, estadoNosso(itemDe.get(a.address), a)));

@@ -217,16 +217,6 @@
                           "view": "entrada"
                         }
                       }
-                    },
-                    {
-                      "id": "epicos",
-                      "type": "block",
-                      "content": {
-                        "mod": "jsmd-herdr",
-                        "props": {
-                          "view": "epicos"
-                        }
-                      }
                     }
                   ]
                 }

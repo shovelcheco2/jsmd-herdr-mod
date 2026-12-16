@@ -14,7 +14,7 @@ import { abrirJanela, temBancadaDeJanela, type Janela } from "./app.ts";
 import { nucleoIsolado, type NucleoIsolado } from "./nucleo.ts";
 
 const FALSO = join(import.meta.dirname, "../fixtures/m3/claude-falso.mjs");
-const TICKETS = join(import.meta.dirname, "../../mod/jsmd-herdr/scripts/tickets.mjs");
+const TICKETS = join(import.meta.dirname, "../../mod/jsmd-herdr/plugins/fluxo/tickets.mjs");
 const dorme = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const ate = async (f: () => Promise<boolean> | boolean, ms = 30_000, oQue = "a condição") => {
   const limite = Date.now() + ms;
@@ -79,7 +79,7 @@ describe.skipIf(!temBancadaDeJanela())("M3: gestor e trabalhadores falsos na jan
       nucleo,
       preparar: (casa) => {
         instalar({ casa });
-        instalarPlugins({ casa, nomes: ["codex"] }); // o codex e a confiança dele vêm do plugin (D79)
+        instalarPlugins({ casa, nomes: ["codex", "fluxo"] }); // o codex e a confiança dele vêm do plugin (D79); o gestor, do fluxo
         writeFileSync(join(casa, "keys.json"), mesclarTeclas(null, TECLAS).texto);
         const sh = JSON.parse(readFileSync(join(casa, "shared.json"), "utf8"));
         sh["jsmd-herdr.pastas"] = {
@@ -224,6 +224,15 @@ describe.skipIf(!temBancadaDeJanela())("M3: gestor e trabalhadores falsos na jan
     expect(j.log()).not.toMatch(/error in (click|render)/i);
     await j.teclar("escape");
     await ate(async () => (await j.status()).overlays.length === 0, 5000, "o diálogo fechar");
+    // G02: o diálogo de editar o épico com contexto, repositórios, pasta do gestor (com a sugestão) e espaço
+    await j.fazer("jsmd-herdr.epicos.editar:p-trab|relatorio2");
+    await ate(async () => (await j.status()).overlays.length > 0, 5000, "o diálogo de editar o épico");
+    await dorme(1500);
+    await j.captura(join(capturas, "m3-epicos-editar-repos.png"));
+    expect((await j.status()).errors).toEqual([]);
+    expect(j.log()).not.toMatch(/error in (click|render)/i);
+    await j.teclar("escape");
+    await ate(async () => (await j.status()).overlays.length === 0, 5000, "o diálogo de editar fechar");
   });
 
   it("gestor no diálogo de confiança: o mod não responde por você; respondido no terminal, a primeira mensagem vai sozinha, uma vez", async () => {

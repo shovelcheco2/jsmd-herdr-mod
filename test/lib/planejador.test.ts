@@ -1,12 +1,12 @@
 // M7 (D85): as orientações do planejador, a regra de dependência nas do gestor, e o planejador no ciclo do épico
 // (argv com rótulos, um por épico, parar a árvore, pendência à parte, reconciliação sozinha).
 import { describe, expect, it } from "vitest";
-import { definirLimites, equipeDaPasta, lerEquipe } from "../../mod/jsmd-herdr/lib/equipe.js";
+import { definirLimites, equipeDaPasta, lerEquipe } from "../../mod/jsmd-herdr/plugins/fluxo/equipe.js";
 import {
   PAPEL_PLANEJADOR, argsDoPlanejador, caminhosDoGestor, comPendente, decidirPendentes, epicosParaReconciliar, nomeDoGestor, nomeDoPlanejador, orientacoesEfetivas,
   planejadorDoEpico, planoDeParada, primeiraMensagemDoPlanejador,
-} from "../../mod/jsmd-herdr/lib/gestor.js";
-import { orientacoesDoGestor, orientacoesDoPlanejador } from "../../mod/jsmd-herdr/lib/orientacoes.js";
+} from "../../mod/jsmd-herdr/plugins/fluxo/gestor.js";
+import { orientacoesDoGestor, orientacoesDoPlanejador } from "../../mod/jsmd-herdr/plugins/fluxo/orientacoes.js";
 
 const caminhos = caminhosDoGestor("/casa/app", "p-loja", { node: "/opt/node/bin/node" });
 const padrao = () => equipeDaPasta(lerEquipe(null), "p-loja");
@@ -19,7 +19,7 @@ describe("orientações do planejador", () => {
 
   it("lê as instruções e o código; propõe pelo programa de tickets, pequeno e com o que pronto quer dizer, e as dependências", () => {
     expect(t).toMatch(/^# Orientações do planejador \(épico loja\)/);
-    expect(t).toContain("/opt/node/bin/node /casa/app/mods/jsmd-herdr/scripts/tickets.mjs listar --casa /casa/app --epico loja");
+    expect(t).toContain("/opt/node/bin/node /casa/app/mods/jsmd-herdr/plugins/fluxo/tickets.mjs listar --casa /casa/app --epico loja");
     expect(t).toContain("tickets.mjs propostas --casa /casa/app --epico loja");
     expect(t).toContain("tickets.mjs proposta-nova --casa /casa/app --epico loja --titulo");
     expect(t).toContain("--descricao-arquivo /casa/app/data/jsmd-herdr-mod/tmp/planejador/loja/");

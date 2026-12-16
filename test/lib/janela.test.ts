@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JANELAS, filhoAtivo, janelaAtiva, lerOrdemDasJanelas, noDoLayout, ordenarJanelas, visivel, todasAsJanelas } from "../../mod/jsmd-herdr/lib/janela.js";
+import { JANELAS, filhoAtivo, janelaAtiva, lerOrdemDasJanelas, noDoLayout, ordenarJanelas, visivel, todasAsJanelas, SEMPRE_LIGADAS, lerDesligadas, janelasLigadas, valorDasJanelas } from "../../mod/jsmd-herdr/lib/janela.js";
 
 const arvore = { id: "root", children: [{ id: "work", children: [
   { id: "centro", type: "stack", active: "geral", children: [] },
@@ -30,12 +30,12 @@ describe("layout", () => {
     expect(visivel(arvore, "nada")).toBe(false);
   });
 
-  it("JANELAS: as sete do núcleo, na ordem padrão, com ícones distintos e tecla fixa (Portas é plugin, MP-b)", () => {
-    expect(JANELAS.map((j) => j.id)).toEqual(["arquivos", "git", "worktrees", "branches", "epicos", "entrada", "contas"]);
+  it("JANELAS: as seis do núcleo, na ordem padrão, com ícones distintos e tecla fixa (Portas e Épicos são plugins)", () => {
+    expect(JANELAS.map((j) => j.id)).toEqual(["arquivos", "git", "worktrees", "branches", "entrada", "contas"]);
     expect(new Set(JANELAS.map((j) => j.icone)).size).toBe(JANELAS.length);
     // a tecla não muda com a ordem: quem já usa ctrl-alt-1 para o Git continua
     expect(Object.fromEntries(JANELAS.map((j) => [j.id, j.tecla]))).toEqual({
-      git: "ctrl-alt-1", branches: "ctrl-alt-2", worktrees: "ctrl-alt-3", arquivos: "ctrl-alt-4", contas: "ctrl-alt-5", entrada: "ctrl-alt-7", epicos: "ctrl-alt-8",
+      git: "ctrl-alt-1", branches: "ctrl-alt-2", worktrees: "ctrl-alt-3", arquivos: "ctrl-alt-4", contas: "ctrl-alt-5", entrada: "ctrl-alt-7",
     });
   });
 
@@ -47,7 +47,8 @@ describe("layout", () => {
 
   it("todasAsJanelas: as do núcleo e as dos plugins, pela posição", () => {
     const portas = { id: "portas", nome: "Portas", icone: "globe", vista: "portas", tecla: "ctrl-alt-6", posicao: 55, plugin: "portas" };
-    expect(todasAsJanelas([portas]).map((j) => j.id)).toEqual(["arquivos", "git", "worktrees", "branches", "portas", "epicos", "entrada", "contas"]);
+    const epicos = { id: "epicos", nome: "Épicos", icone: "quadro", vista: "epicos", tecla: "ctrl-alt-8", posicao: 60, plugin: "fluxo" };
+    expect(todasAsJanelas([portas, epicos]).map((j) => j.id)).toEqual(["arquivos", "git", "worktrees", "branches", "portas", "epicos", "entrada", "contas"]);
     expect(todasAsJanelas([]).map((j) => j.id)).toEqual(JANELAS.map((j) => j.id));
   });
 });
@@ -69,5 +70,27 @@ describe("a ordem que o usuário escolheu (arrastando as abas)", () => {
     expect(lerOrdemDasJanelas({ v: 1, ordem: ["git", "arquivos"] })).toEqual(["git", "arquivos"]);
     expect(lerOrdemDasJanelas({ v: 1, ordem: ["git", 3, "", "git"] })).toEqual(["git"]);
     for (const torto of [undefined, null, "git", ["git"], { v: 2, ordem: ["git"] }, { v: 1 }]) expect(lerOrdemDasJanelas(torto)).toEqual([]);
+  });
+});
+
+describe("janelas desligadas (Configurações › Painel)", () => {
+  const lista = ["arquivos", "git", "worktrees", "portas"].map((id) => ({ id }));
+
+  it("lerDesligadas lê só ids de texto, sem repetir; Arquivos e Git nunca contam; o torto vira vazio", () => {
+    expect(SEMPRE_LIGADAS).toEqual(["arquivos", "git"]);
+    expect(lerDesligadas({ v: 1, ordem: [], desligadas: ["portas", "git", "portas", 3, "arquivos", ""] })).toEqual(["portas"]);
+    for (const torto of [undefined, null, "x", { v: 1 }, { v: 1, desligadas: "portas" }, { v: 2, desligadas: ["portas"] }]) expect(lerDesligadas(torto)).toEqual([]);
+  });
+
+  it("janelasLigadas tira as desligadas e mantém Arquivos e Git mesmo se citadas", () => {
+    expect(janelasLigadas(lista, ["portas", "git"]).map((j: { id: string }) => j.id)).toEqual(["arquivos", "git", "worktrees"]);
+    expect(janelasLigadas(lista, []).map((j: { id: string }) => j.id)).toEqual(["arquivos", "git", "worktrees", "portas"]);
+  });
+
+  it("valorDasJanelas junta ordem e desligadas; sem desligadas, a forma antiga { v: 1, ordem }", () => {
+    expect(valorDasJanelas({ v: 1, ordem: ["git"] }, { desligadas: ["portas"] })).toEqual({ v: 1, ordem: ["git"], desligadas: ["portas"] });
+    expect(valorDasJanelas({ v: 1, ordem: ["git"], desligadas: ["portas"] }, { ordem: ["portas", "git"] })).toEqual({ v: 1, ordem: ["portas", "git"], desligadas: ["portas"] });
+    expect(valorDasJanelas({ v: 1, ordem: ["git"], desligadas: ["portas"] }, { desligadas: [] })).toEqual({ v: 1, ordem: ["git"] });
+    expect(valorDasJanelas(undefined, { desligadas: ["portas"] })).toEqual({ v: 1, ordem: [], desligadas: ["portas"] });
   });
 });

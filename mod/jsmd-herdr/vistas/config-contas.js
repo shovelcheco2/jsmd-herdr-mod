@@ -9,7 +9,7 @@ import { run } from "herdr";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { formatarValorQuota, montarCrachas, rotuloDaRenovacao } from "../lib/contas/apresentacao.js";
 import {
-  adicionarProvedor, alternarVisivel, dataDaQuotaParaTexto, definirArquivoDaChave, definirFonte, definirLinha, moverProvedor, provedores, removerProvedor, removerQuota,
+  LIMIARES, adicionarProvedor, alternarLimiar, alternarVisivel, dataDaQuotaParaTexto, limiaresLigados, definirArquivoDaChave, definirFonte, definirLinha, moverProvedor, provedores, removerProvedor, removerQuota,
   salvarQuota, MAX_NA_LINHA,
 } from "../lib/contas/config.js";
 import { arquivoDaChave as arquivoEmUso, arquivoPadraoDaChaveDe, gravarConfigDasContas, leitorDasContas, lerConfigDasContas } from "../lib/contas-do-mod.js";
@@ -64,7 +64,7 @@ function aplicar(e, f, cx) {
 }
 
 export function corpoContas(t, e) {
-  const cab = tituloDaSecao(t, "Agentes", "O que a vista Agentes mostra: ordem, quem aparece, a fonte de cada provedor, quotas manuais e as barras da linha. Vale na hora.");
+  const cab = tituloDaSecao(t, "Agentes", "O que a vista Agentes mostra: ordem, quem aparece, a fonte de cada provedor, quotas manuais, as barras da linha e os avisos de limite. Vale na hora.");
   if (!e) return v_flex().gap(8).child(cab).child(nota(t, "contas-sem", "Agentes indisponíveis durante a checagem do herdr-app."));
   const cfg = lerConfigDasContas();
   const lista = provedores(cfg);
@@ -194,11 +194,22 @@ export function corpoContas(t, e) {
       }
     } }));
 
+  // Os avisos de limite (HERDR-100): globais, cada limiar liga e desliga.
+  const ligados = limiaresLigados(cfg);
+  const avisos = h_flex().id("avisos-de-limite").gap(6).flex_none()
+    .children(LIMIARES.map((n) => botaoDeTexto(t, {
+      id: `aviso-limiar-${n}`, rotulo: `${n}%`, dica: `Avisar quando uma janela passar de ${n}%`, marcado: ligados.includes(n),
+      aoClicar: (_ev, c) => aplicar(e, (x) => alternarLimiar(x, n), c),
+    })));
+
   return v_flex().gap(8)
     .child(cab)
     .child(v_flex().id("provedores").gap(4).children(lista.map(linha)))
     .child(novo)
     .when(Boolean(e.erro), (el) => el.child(div().id("erro-contas").text_size(12).text_color(t.blocked).child(e.erro ?? "")))
+    .child(subtitulo(t, "Avisos de limite"))
+    .child(avisos)
+    .child(nota(t, "nota-avisos", "Avisa uma vez por janela (5 h, semana e teto por modelo) ao passar do limiar; quotas manuais e saldo não avisam."))
     .child(subtitulo(t, `${sel.nome}: fonte`))
     .child(fonte)
     .when(sel.fonte === "auto" && !sel.saldo, (el) => el.child(nota(t, "nota-auto", "Lido sem gastar tokens. Medidores automáticos não mostram dinheiro (US$).")))

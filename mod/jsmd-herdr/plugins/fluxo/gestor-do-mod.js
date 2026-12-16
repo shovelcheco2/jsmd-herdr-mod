@@ -3,19 +3,21 @@
 // <pasta>/{gestor,trabalhador}.md`, regravadas a cada gestor que nasce (mudar a equipe muda o que o PRÓXIMO recebe).
 // Tudo aqui roda num evento (clique, comando, os `terminals()` mudarem): nada lê nem lança sozinho num timer.
 import { appHome, exec, hc, readTextFile, shared, terminals } from "herdr";
-import { caminhosDe } from "./caminhos.js";
-import { regraDe } from "./confianca.js";
-import { lerTela } from "./confianca-do-mod.js";
-import { equipeDaPasta, lerEquipe, motivoDaIndisponivel } from "./equipe.js";
+import { caminhosDe } from "../../lib/caminhos.js";
+import { regraDe } from "../../lib/confianca.js";
+import { lerTela } from "../../lib/confianca-do-mod.js";
+import { CHAVES_DAS_CONTAS } from "../../lib/contas-do-mod.js";
+import { migrarEquipeParaCatalogo, normalizarCatalogo } from "./catalogo.js";
+import { equipeDaPasta, lerEquipe, motivoDaIndisponivel, programas } from "./equipe.js";
 import {
   ESPERA_DA_SUBIDA_S, PAPEL_GESTOR, PAPEL_PLANEJADOR, ROTULO, argsDoInicio, argsDoPlanejador, caminhosDoGestor, comEnvio, comFalha, comPendente, entregaNoCore,
   FALHAS_ATE_DESISTIR, gestorDoEpico, lerPendentes, motivoParaNaoIniciar, nomeDoPlanejador, orientacoesEfetivas, planejadorDoEpico, planoDeParada, primeiraMensagem,
   primeiraMensagemDoPlanejador, semPendente, terminaisParaReconciliar, vivo,
 } from "./gestor.js";
-import { gravarCriandoPasta } from "./gravar-do-mod.js";
-import { caminhoDoNode } from "./node-do-mod.js";
-import { publicar } from "./publicar.js";
-import { jsonDaUltimaLinha as json } from "./shell.js";
+import { criarPasta, gravarCriandoPasta } from "../../lib/gravar-do-mod.js";
+import { caminhoDoNode } from "../../lib/node-do-mod.js";
+import { publicar } from "../../lib/publicar.js";
+import { jsonDaUltimaLinha as json } from "../../lib/shell.js";
 import { tickets } from "./tickets-do-mod.js";
 
 /**
@@ -53,6 +55,43 @@ export const lerEquipeDoMod = () => lerEquipe(shared(CHAVE_DA_EQUIPE));
 export const gravarEquipe = (estado) => publicar(CHAVE_DA_EQUIPE, lerEquipe(estado));
 /** A equipe de uma pasta (padrões do D76 quando não há registro). */
 export const equipeDoMod = (idDaPasta) => equipeDaPasta(lerEquipeDoMod(), idDaPasta);
+
+/**
+ * O catálogo de perfis (G04). Até o G09 a equipe do `shared` é a fonte: o catálogo sai dela em memória
+ * (`migrarEquipeParaCatalogo`) e o `catalogo.json` NÃO é gravado. Um `catalogo.json` v1 legível, se existir, vale no lugar.
+ * Na primeira migração grava UMA vez o backup da equipe crua (`equipe-antes-do-catalogo.json`); se o arquivo já existe
+ * ou a gravação falha (outro escritor chegou antes), o backup fica como está. Ninguém em produção chama isto ainda.
+ */
+export async function catalogoDoMod() {
+  const c = caminhosDe(appHome());
+  const texto = await readTextFile(c.catalogo).catch(() => null);
+  if (texto) {
+    try {
+      const cru = JSON.parse(texto);
+      if (cru?.v === 1) return normalizarCatalogo(cru);
+    } catch {
+      // arquivo quebrado: vale como ausente
+    }
+  }
+  const cru = shared(CHAVE_DA_EQUIPE);
+  if (cru && (await readTextFile(c.backupDaEquipe).catch(() => null)) === null) {
+    try {
+      await gravarCriandoPasta(c.backupDaEquipe, JSON.stringify(cru, null, 2), null);
+    } catch {
+      // o backup já existe ou não deu para gravar: segue sem sobrescrever
+    }
+  }
+  return migrarEquipeParaCatalogo(cru);
+}
+
+/**
+ * O ambiente que o roteador pede (`perfilDisponivel`): os plugins ligados, os provedores liberados na pasta, o resumo
+ * das contas e o agora (ms). Sem `programasInstalados`: o mod ainda não sabe o que há instalado no sistema.
+ */
+export function disponibilidadeDoMod(idDaPasta, catalogo) {
+  const pasta = Object.hasOwn(catalogo?.pastas ?? {}, idDaPasta) ? catalogo.pastas[idDaPasta] : null;
+  return { pluginsLigados: programas(), provedoresDaPasta: pasta?.provedores ?? ["claude"], contas: shared(CHAVES_DAS_CONTAS.resumo), agora: Date.now() };
+}
 
 /** Os caminhos das orientações da pasta, com o Node que o instalador gravou. */
 export async function caminhosDaPasta(idDaPasta) {
@@ -114,7 +153,7 @@ export const iniciarGestor = (p) => iniciarNoEpico({ ...p, papel: PAPEL_GESTOR }
  */
 export const iniciarPlanejador = (p) => iniciarNoEpico({ ...p, papel: PAPEL_PLANEJADOR });
 
-async function iniciarNoEpico({ idDoEpico, idDaPasta, cwd, repo = null, papel }) {
+async function iniciarNoEpico({ idDoEpico, idDaPasta, cwd, repo = null, repos = /** @type {string[]} */ ([]), papel }) {
   const P = papelDe(papel);
   const ja = P.vivo(terminals() ?? [], idDoEpico);
   if (ja) return { ok: false, terminal: ja.address, jaVivo: true, erro: `este épico já tem um ${P.nome} vivo` };
@@ -123,8 +162,16 @@ async function iniciarNoEpico({ idDoEpico, idDaPasta, cwd, repo = null, papel })
   const motivo = motivoDaIndisponivel(equipeDoMod(idDaPasta));
   if (motivo) return { ok: false, erro: `a equipe desta pasta não tem provedor instalado: ${motivo}` };
   // O gestor cria worktrees e as lê no reconciliar: fora de repositório, não nasce (o planejador só lê, nasce onde for).
-  const naoPode = papel === PAPEL_GESTOR ? motivoParaNaoIniciar({ cwd, repo }, equipeDoMod(idDaPasta)) : null;
+  const naoPode = papel === PAPEL_GESTOR ? motivoParaNaoIniciar({ cwd, repo }, equipeDoMod(idDaPasta), repos) : null;
   if (naoPode) return { ok: false, erro: naoPode };
+  // A pasta neutra do épico (G02, `gestores/<pasta>/<épico>`) nasce aqui: o `hc run` não cria o `--cwd`.
+  if (cwd.startsWith(`${caminhosDe(appHome()).dados}/`)) {
+    try {
+      await criarPasta(cwd);
+    } catch {
+      // o `hc run` diz se a pasta faltar
+    }
+  }
   let caminhos;
   try {
     caminhos = await gravarOrientacoes(idDaPasta, P.arquivos);
@@ -262,13 +309,32 @@ async function worktreesDe(cwd) {
 }
 
 /**
- * Reconcilia o épico com os terminais do herdr (menos os `mortos` agora) e as worktrees do repositório em `cwd`:
- * ticket "andando" sem terminal volta a "a fazer" (ou vai a revisão, com relato) e a worktree que sumiu sai do ticket.
+ * Os `--worktrees` do reconciliar. Com `repos` (G02): `git -C <repo> worktree list --porcelain` em cada um, em série, e
+ * um `--worktrees <repo>=<saída>` por repositório que respondeu (o que falhou fica de fora: nada dele é limpo). Sem
+ * `repos`: a forma de antes, pelas worktrees do repositório em `cwd`.
  */
-async function reconciliarEpico({ idDoEpico, idDaPasta, cwd = null, mortos = new Set() }) {
+async function argsDasWorktrees(cwd, repos) {
+  if (!repos?.length) {
+    const wts = await worktreesDe(cwd);
+    return wts ? ["--worktrees", wts] : [];
+  }
+  const args = [];
+  for (const repo of repos) {
+    const wts = await worktreesDe(repo);
+    if (wts) args.push("--worktrees", `${repo}=${wts}`);
+  }
+  return args;
+}
+
+/**
+ * Reconcilia o épico com os terminais do herdr (menos os `mortos` agora) e as worktrees dos repositórios do épico (ou
+ * do repositório em `cwd`, sem `repos`): ticket "andando" sem terminal volta a "a fazer" (ou vai a revisão, com relato)
+ * e a worktree que sumiu sai do ticket.
+ */
+async function reconciliarEpico({ idDoEpico, idDaPasta, cwd = null, repos = /** @type {string[]} */ ([]), mortos = new Set() }) {
   const lista = terminaisParaReconciliar(terminals() ?? [], mortos);
-  const wts = await worktreesDe(cwd);
-  return tickets(["reconciliar", "--epico", idDoEpico, "--pasta", idDaPasta, "--terminais", JSON.stringify({ terminals: lista }), ...(wts ? ["--worktrees", wts] : [])]);
+  const wts = await argsDasWorktrees(cwd, repos);
+  return tickets(["reconciliar", "--epico", idDoEpico, "--pasta", idDaPasta, "--terminais", JSON.stringify({ terminals: lista }), ...wts]);
 }
 
 /**
@@ -278,7 +344,7 @@ async function reconciliarEpico({ idDoEpico, idDaPasta, cwd = null, mortos = new
  * ticket que ele acabara de iniciar). A lista que vai ao programa também é a do core (`hc ls --json`).
  * `{ ok, pulado? }` ou `{ ok: false, erro }`.
  */
-export async function reconciliarSeNinguemVivo({ idDoEpico, idDaPasta, cwd = null }) {
+export async function reconciliarSeNinguemVivo({ idDoEpico, idDaPasta, cwd = null, repos = /** @type {string[]} */ ([]) }) {
   const doEpico = await rodarHc(["ls", "--json", "--label", `${ROTULO.epico}=${idDoEpico}`]);
   const vivosDoEpico = json(doEpico.stdout)?.terminals;
   if (doEpico.code !== 0 || !Array.isArray(vivosDoEpico)) return { ok: false, erro: `o hc não listou os terminais: ${erroDoHc(doEpico, "hc ls")}` };
@@ -287,8 +353,8 @@ export async function reconciliarSeNinguemVivo({ idDoEpico, idDaPasta, cwd = nul
   const todos = await rodarHc(["ls", "--json"]);
   const lista = json(todos.stdout)?.terminals;
   if (todos.code !== 0 || !Array.isArray(lista)) return { ok: false, erro: `o hc não listou os terminais: ${erroDoHc(todos, "hc ls")}` };
-  const wts = await worktreesDe(cwd);
-  return tickets(["reconciliar", "--epico", idDoEpico, "--pasta", idDaPasta, "--terminais", JSON.stringify({ terminals: terminaisParaReconciliar(lista) }), ...(wts ? ["--worktrees", wts] : [])]);
+  const wts = await argsDasWorktrees(cwd, repos);
+  return tickets(["reconciliar", "--epico", idDoEpico, "--pasta", idDaPasta, "--terminais", JSON.stringify({ terminals: terminaisParaReconciliar(lista) }), ...wts]);
 }
 
 /**
@@ -296,7 +362,7 @@ export async function reconciliarSeNinguemVivo({ idDoEpico, idDaPasta, cwd = nul
  * `jsmd-herdr.epico`, quem sobrou (lançado com `--outlive-parent`; pelo `terminals()` e pela lista do core), reconcilia o épico (`reconciliarEpico`, com as
  * worktrees do repositório em `cwd`) e mata os órfãos que o reconciliar apontar (terminal do épico que nasceu no meio).
  */
-export async function pararArvore({ idDoEpico, idDaPasta, cwd = null }) {
+export async function pararArvore({ idDoEpico, idDaPasta, cwd = /** @type {string | null} */ (null), repos = /** @type {string[]} */ ([]) }) {
   const plano = planoDeParada(terminals() ?? [], idDoEpico);
   const mortos = new Set();
   const falhas = [];
@@ -312,7 +378,7 @@ export async function pararArvore({ idDoEpico, idDaPasta, cwd = null }) {
   for (const t of Array.isArray(doCore) ? doCore : []) if (vivo(t) && typeof t.address === "string" && !mortos.has(t.address)) await matar(t.address);
   limparPendente(idDoEpico); // o gestor que esperava a confiança morreu junto
   limparPendente(idDoEpico, PAPEL_PLANEJADOR); // e o planejador também (ele tem o rótulo do épico)
-  const rec = await reconciliarEpico({ idDoEpico, idDaPasta, cwd, mortos });
+  const rec = await reconciliarEpico({ idDoEpico, idDaPasta, cwd, repos, mortos });
   for (const orfao of rec?.ok ? rec.orfaos ?? [] : []) if (typeof orfao === "string" && !mortos.has(orfao)) await matar(orfao);
   return { mortos: [...mortos], falhas, reconciliacao: rec };
 }
@@ -331,15 +397,42 @@ export async function apagar(caminho) {
   }
 }
 
-/** Cria um épico na pasta (com as instruções do usuário, se houver). */
-export async function novoEpico({ idDaPasta, titulo, instrucoes = "" }) {
+/**
+ * Cria um épico na pasta (com as instruções do usuário, se houver). G02: `repos` (vão em JSON: caminho com vírgula),
+ * `espaco`, `pastaGestor` e `contexto` (por arquivo, como as instruções).
+ */
+export async function novoEpico({ idDaPasta, titulo, instrucoes = "", repos = [], espaco = "", pastaGestor = "", contexto = "" }) {
   const arq = instrucoes.trim() ? await arquivoTemporario("instrucoes", instrucoes) : null;
+  const ctx = contexto.trim() ? await arquivoTemporario("contexto", contexto) : null;
   try {
-    return await tickets(["epico-novo", "--pasta", idDaPasta, "--titulo", titulo, ...(arq ? ["--instrucoes", arq] : [])]);
+    return await tickets(["epico-novo", "--pasta", idDaPasta, "--titulo", titulo, ...(arq ? ["--instrucoes", arq] : []),
+      ...(repos.length ? ["--repos", JSON.stringify(repos)] : []), ...(espaco.trim() ? ["--espaco", espaco.trim()] : []),
+      ...(pastaGestor.trim() ? ["--pasta-gestor", pastaGestor.trim()] : []), ...(ctx ? ["--contexto", ctx] : [])]);
   } finally {
     if (arq) await apagar(arq);
+    if (ctx) await apagar(ctx);
   }
 }
+
+/** Troca o `## Contexto` do épico (por arquivo; vazio tira). */
+export async function definirContextoDoEpico({ idDoEpico, idDaPasta, contexto }) {
+  const arq = await arquivoTemporario("contexto", contexto ?? "");
+  try {
+    return await tickets(["contexto", "--epico", idDoEpico, "--pasta", idDaPasta, "--arquivo", arq]);
+  } finally {
+    await apagar(arq);
+  }
+}
+
+/**
+ * Muda os repositórios, o espaço e a pasta do gestor do épico (só o que vier). `reposSeVazio`: a migração do épico
+ * antigo, gravada só se ele ainda não tem repositórios (a resposta traz os `repos` que valem, sem reler o épico).
+ * @param {{ idDoEpico: string, idDaPasta: string, repos?: string[], reposSeVazio?: string[], espaco?: string, pastaGestor?: string }} p
+ */
+export const configurarEpico = ({ idDoEpico, idDaPasta, repos, reposSeVazio, espaco, pastaGestor }) =>
+  tickets(["configurar", "--epico", idDoEpico, "--pasta", idDaPasta,
+    ...(repos !== undefined ? ["--repos", JSON.stringify(repos)] : []), ...(reposSeVazio !== undefined ? ["--repos-se-vazio", JSON.stringify(reposSeVazio)] : []),
+    ...(espaco !== undefined ? ["--espaco", espaco] : []), ...(pastaGestor !== undefined ? ["--pasta-gestor", pastaGestor] : [])]);
 
 /** Cria um ticket no épico; a descrição vai por arquivo (apagado depois). `origem`: "local" ou "entrada". */
 export async function novoTicket({ idDoEpico, idDaPasta, titulo, descricao = "", origem = null }) {

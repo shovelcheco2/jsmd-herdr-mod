@@ -362,9 +362,31 @@ export function instalar(o: Opcoes): Resumo {
 }
 
 /**
+ * A casa tem dados reais em alguma das `pastas` de `data/jsmd-herdr-mod/` (para `migrarComDados` no manifesto)?
+ * Em `epicos`, conta apenas arquivo `.md` (ignora pastas vazias, travas `.lock` e temporários); nas demais pastas,
+ * qualquer arquivo comum não oculto e fora de trava/temporário.
+ */
+function temDadosNaCasa(casa: string, pastas: string[]): boolean {
+  for (const pasta of pastas) {
+    const dir = join(casa, DADOS, pasta);
+    if (!existsSync(dir)) continue;
+    try {
+      const entradas = readdirSync(dir, { recursive: true, withFileTypes: true });
+      const soMd = pasta === "epicos";
+      if (entradas.some((d) => d.isFile() && !d.name.startsWith(".") && (soMd ? d.name.endsWith(".md") : !d.name.endsWith(".lock") && !d.name.includes(".tmp-")))) {
+        return true;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+
+/**
  * Os plugins que a reinstalação do núcleo traz numa casa que já tinha o mod: os da configuração (a primeira vez depois
- * dos plugins, MP-a), os que substituem arquivos que o núcleo tinha (Portas, MP-b) e os plugins de pasta própria que eram do núcleo
- * (o editor): estes são adotados, com os arquivos onde estão.
+ * dos plugins, MP-a), os que substituem arquivos que o núcleo tinha (condicionados a `migrarComDados`, quando o manifesto
+ * o declara) e os plugins de pasta própria que eram do núcleo (o editor): estes são adotados, com os arquivos onde estão.
  */
 function migracao(casa: string, raiz: string, antes: Record<string, string>, jaTinhaOMod: boolean) {
   const migrar = new Set<string>();
@@ -375,7 +397,9 @@ function migracao(casa: string, raiz: string, antes: Record<string, string>, jaT
   if (!existe) for (const id of pluginsUsados(casa, [...cat.values()].map((e) => e.manifesto))) migrar.add(id);
   for (const [id, e] of cat) {
     if (reg.plugins[id]) continue;
-    if (e.manifesto.substitui?.some((f) => antes[f])) migrar.add(id);
+    if (e.manifesto.substitui?.some((f) => antes[f])) {
+      if (!e.manifesto.migrarComDados || temDadosNaCasa(casa, e.manifesto.migrarComDados)) migrar.add(id);
+    }
     const mod = e.manifesto.forma === "plugin" ? e.manifesto.mod : null;
     const doNucleo = mod ? Object.fromEntries(Object.entries(antes).filter(([rel]) => rel.startsWith(`mods/${mod}/`))) : {};
     if (Object.keys(doNucleo).length) {
@@ -426,7 +450,7 @@ export type RegistroDosPlugins = {
 /** O `plugin.json` de um plugin (ou a entrada da lista permitida, para um de terceiros). */
 export type Manifesto = {
   id: string; nome: string; descricao: string; forma: Forma; provedores: string[]; programas: string[]; delegate: boolean;
-  mod?: string; layout?: any; teclas?: Record<string, string>; substitui?: string[]; botoes?: BotaoDoPlugin[];
+  mod?: string; layout?: any; teclas?: Record<string, string>; substitui?: string[]; migrarComDados?: string[]; botoes?: BotaoDoPlugin[];
   /** O que não segue o contrato (bloco de layout de outro mod, tecla de outro mod): instalar recusa com estes motivos. */
   recusas?: string[];
 };
@@ -586,6 +610,7 @@ function manifestoDe(m: any, id: string, forma: Forma, base: any): Manifesto {
     ...(m.teclas !== undefined ? { teclas: m.teclas } : {}),
     ...(m.botoes !== undefined ? { botoes: m.botoes } : {}),
     ...(Array.isArray(m.substitui) ? { substitui: m.substitui.filter((s: unknown) => typeof s === "string" && s.startsWith(`mods/${MODS[0]}/`) && semSaltos(s)) } : {}),
+    ...(m.migrarComDados !== undefined ? { migrarComDados: Array.isArray(m.migrarComDados) ? m.migrarComDados.filter((s: unknown): s is string => typeof s === "string" && semSaltos(s)) : [] } : {}),
   };
   const recusas = recusasDe(x, base);
   if (recusas.length) x.recusas = recusas;

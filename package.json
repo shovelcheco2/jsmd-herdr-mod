@@ -6,6 +6,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "test": "vitest run",
+    "test:puro": "vitest run -c vitest.puro.config.ts",
     "typecheck": "tsc --noEmit",
     "varredura": "node scripts/varredura.ts"
   },

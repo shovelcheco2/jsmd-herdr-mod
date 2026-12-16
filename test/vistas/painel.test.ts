@@ -62,6 +62,13 @@ describe("painel", () => {
     expect(estilo(achar(a, "janela-portas"), "tooltip")).toBe("Mostrar Portas (ctrl-alt-6; arraste para reordenar)");
   });
 
+  it("sem o plugin fluxo, nem a aba Épicos nem rastro dela (G01b)", () => {
+    usarPlugins([]);
+    const a = painel().render();
+    expect(todos(a).some((e) => e.elId === "janela-epicos")).toBe(false);
+    expect(texto(a)).not.toContain("Épicos");
+  });
+
   it("sem o plugin Portas, nem aba nem rastro dele (MP-b, Q5)", () => {
     usarPlugins([]);
     const a = painel().render();
@@ -117,6 +124,17 @@ describe("painel", () => {
   it("a ordem gravada vale ao desenhar; janela que ela não cita vai para o fim", () => {
     fx.compartilhado["jsmd-herdr.ordemJanelas"] = { v: 1, ordem: ["contas", "git"] };
     expect(abas(painel().render())).toEqual(["contas", "git", "arquivos", "worktrees", "branches", "portas", "epicos", "entrada"]);
+  });
+
+  it("janela desligada some da faixa; Arquivos e Git ficam mesmo se citadas; o arrasto guarda as desligadas", () => {
+    fx.compartilhado["jsmd-herdr.ordemJanelas"] = { v: 1, ordem: [], desligadas: ["portas", "git", "contas"] };
+    const m = painel();
+    const a = m.render();
+    expect(abas(a)).toEqual(["arquivos", "git", "worktrees", "branches", "epicos", "entrada"]);
+    apertar(a, "janela-arquivos", m.cx, "left", { position: { x: 2, y: 2 } });
+    passar(a, "janela-worktrees", m.cx, { position: { x: 60, y: 2 } });
+    soltar(m.render(), "janela-worktrees", m.cx, { position: { x: 60, y: 2 } });
+    expect(fx.compartilhado["jsmd-herdr.ordemJanelas"]).toEqual({ v: 1, ordem: ["git", "worktrees", "arquivos", "branches", "epicos", "entrada"], desligadas: ["portas", "contas"] });
   });
 
   it("todo elemento clicável tem dica", () => {

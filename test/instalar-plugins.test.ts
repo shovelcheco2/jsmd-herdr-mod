@@ -349,10 +349,89 @@ describe("migração: a casa que já tinha o mod", () => {
   });
 });
 
+describe("migração condicional por dados (migrarComDados)", () => {
+  beforeEach(() => {
+    escrever(fonte, "mod/jsmd-herdr/plugins/gama/plugin.json", manifesto("gama", {
+      provedores: [], programas: [], substitui: ["mods/jsmd-herdr/vistas/antigo.js"], migrarComDados: ["epicos"],
+    }));
+    escrever(fonte, "mod/jsmd-herdr/plugins/gama/plugin.js", "export default { id: 'gama' };\n");
+  });
+
+  function casaComSubstitui() {
+    escrever(casa, "mods/jsmd-herdr/main.js", "main v0");
+    escrever(casa, "mods/jsmd-herdr/vistas/antigo.js", "antigo v0");
+    escrever(casa, "data/jsmd-herdr-mod/instalado.json", JSON.stringify({
+      versao: 1,
+      arquivos: {
+        "mods/jsmd-herdr/main.js": sha("main v0"),
+        "mods/jsmd-herdr/vistas/antigo.js": sha("antigo v0"),
+      },
+    }));
+    escrever(casa, REGISTRO_P, JSON.stringify({ versao: 1, origem: null, plugins: {}, arquivos: {} }));
+  }
+
+  it("casa nova (sem instalação anterior e sem épicos) não liga o plugin", () => {
+    const r = instalar({ casa, fonte });
+    expect(r.plugins.migrados).toBeUndefined();
+    expect(ler(casa, INDICE)).toBe(gerarIndice([]));
+    expect(existsSync(join(casa, "mods/jsmd-herdr/plugins/gama"))).toBe(false);
+  });
+
+  it("casa existente com arquivos de substitui e ao menos um .md em data/jsmd-herdr-mod/epicos/<pasta>/ liga o plugin na reinstalação", () => {
+    casaComSubstitui();
+    escrever(casa, "data/jsmd-herdr-mod/epicos/p-web/site.md", "# Site novo\n");
+    const r = instalar({ casa, fonte });
+    expect(r.plugins.migrados).toEqual(["gama"]);
+    expect(r.removidos).toContain("mods/jsmd-herdr/vistas/antigo.js");
+    expect(ler(casa, INDICE)).toBe(gerarIndice(["gama"]));
+    expect(existsSync(join(casa, "mods/jsmd-herdr/plugins/gama/plugin.js"))).toBe(true);
+  });
+
+  it("casa existente com arquivos de substitui, mas sem nenhum .md em epicos/, não liga o plugin", () => {
+    casaComSubstitui();
+    mkdirSync(join(casa, "data/jsmd-herdr-mod/epicos/p-web"), { recursive: true });
+    escrever(casa, "data/jsmd-herdr-mod/epicos/p-web/site.lock", "123");
+    escrever(casa, "data/jsmd-herdr-mod/epicos/p-web/nota.txt", "nao e epico");
+    const r = instalar({ casa, fonte });
+    expect(r.plugins.migrados).toBeUndefined();
+    expect(ler(casa, INDICE)).toBe(gerarIndice([]));
+    expect(existsSync(join(casa, "mods/jsmd-herdr/plugins/gama"))).toBe(false);
+  });
+
+  it("após a migração, se o usuário remover o plugin, uma reinstalação seguinte do núcleo não o liga de novo", () => {
+    casaComSubstitui();
+    escrever(casa, "data/jsmd-herdr-mod/epicos/p-web/site.md", "# Site novo\n");
+    expect(instalar({ casa, fonte }).plugins.migrados).toEqual(["gama"]);
+    removerPlugins({ casa, nomes: ["gama"], fonte });
+    expect(ler(casa, INDICE)).toBe(gerarIndice([]));
+    expect(existsSync(join(casa, "data/jsmd-herdr-mod/epicos/p-web/site.md"))).toBe(true);
+
+    const r2 = instalar({ casa, fonte });
+    expect(r2.plugins.migrados).toBeUndefined();
+    expect(ler(casa, INDICE)).toBe(gerarIndice([]));
+    expect(existsSync(join(casa, "mods/jsmd-herdr/plugins/gama"))).toBe(false);
+  });
+
+  it("plugin com substitui sem migrarComDados continua migrando sem dados; migrarComDados inválido não dispara", () => {
+    escrever(fonte, "mod/jsmd-herdr/plugins/delta/plugin.json", manifesto("delta", {
+      provedores: [], programas: [], substitui: ["mods/jsmd-herdr/vistas/antigo.js"],
+    }));
+    escrever(fonte, "mod/jsmd-herdr/plugins/delta/plugin.js", "export default { id: 'delta' };\n");
+    escrever(fonte, "mod/jsmd-herdr/plugins/torto/plugin.json", manifesto("torto", {
+      provedores: [], programas: [], substitui: ["mods/jsmd-herdr/vistas/antigo.js"], migrarComDados: ["../fora"],
+    }));
+    escrever(fonte, "mod/jsmd-herdr/plugins/torto/plugin.js", "export default { id: 'torto' };\n");
+    casaComSubstitui();
+    const r = instalar({ casa, fonte });
+    expect(r.plugins.migrados).toEqual(["delta"]);
+    expect(ler(casa, INDICE)).toBe(gerarIndice(["delta"]));
+  });
+});
+
 describe("a fonte deste repositório", () => {
   it("oferece os plugins locais, inclusive os pets opcionais, cada um com plugin.json e plugin.js; o índice do repositório vem vazio", () => {
     const f = pluginsDaFonte(FONTE);
-    expect([...f.keys()]).toEqual(["agy", "codex", "cursor", "deepseek", "editor", "escritorio", "esperas", "fireworks", "grok", "kiro", "pets", "portas"]);
+    expect([...f.keys()]).toEqual(["agy", "codex", "cursor", "deepseek", "editor", "escritorio", "esperas", "fireworks", "fluxo", "grok", "kiro", "pets", "portas"]);
     for (const [id, p] of f) if (p.manifesto.forma === "embutido") expect([...p.arquivos!.keys()]).toContain(`mods/jsmd-herdr/plugins/${id}/plugin.js`);
     expect(ler(FONTE, "mod/jsmd-herdr/plugins/indice.js")).toBe(gerarIndice([]));
   });
@@ -396,6 +475,43 @@ describe("a fonte deste repositório", () => {
     expect(r2.plugins.migrados).toBeUndefined();
     expect([...r2.instalados, ...r2.atualizados, ...r2.removidos, ...r2.plugins.instalados, ...r2.plugins.atualizados, ...r2.plugins.removidos]).toEqual([]);
     expect(foto(casa)).toEqual(depois);
+  });
+
+  // G01b: o gestor e os épicos saíram do núcleo para o plugin `fluxo`. A casa de antes (o último commit com a vista
+  // Épicos no núcleo) só ganha o plugin se tem épico gravado (`migrarComDados`, G01a); sem épico, ele fica de fora.
+  const EPICOS_NO_NUCLEO = "mod/jsmd-herdr/vistas/epicos.js";
+  let antesDoFluxo = spawnSync("git", ["-C", FONTE, "log", "--format=%H", "-1", "--", EPICOS_NO_NUCLEO], { encoding: "utf8" }).stdout.trim();
+  if (antesDoFluxo && spawnSync("git", ["-C", FONTE, "cat-file", "-e", `${antesDoFluxo}:${EPICOS_NO_NUCLEO}`]).status !== 0) antesDoFluxo = `${antesDoFluxo}^`;
+  const casaDeAntesDoFluxo = (comEpico: boolean) => {
+    const antigo = pasta(`antes-do-fluxo-${comEpico}`);
+    execFileSync("sh", ["-c", `git -C "${FONTE}" archive ${antesDoFluxo} instalar.ts mod layouts | tar -x -C "${antigo}"`]);
+    const c = pasta(`casa-fluxo-${comEpico}`);
+    execFileSync(process.execPath, [join(antigo, "instalar.ts"), "--casa", c], { encoding: "utf8" });
+    expect(existsSync(join(c, "mods/jsmd-herdr/vistas/epicos.js"))).toBe(true);
+    if (comEpico) escrever(c, "data/jsmd-herdr-mod/epicos/p1/loja.md", "---\nid: loja\ntitulo: Loja\n---\n");
+    return c;
+  };
+
+  it.skipIf(!antesDoFluxo)("casa de antes do fluxo com épico gravado: o fluxo vira plugin instalado e os arquivos saem do núcleo", () => {
+    const c = casaDeAntesDoFluxo(true);
+    const r = instalar({ casa: c, fonte: FONTE });
+    expect(r.plugins.migrados).toContain("fluxo");
+    expect(r.removidos).toContain("mods/jsmd-herdr/vistas/epicos.js");
+    expect(r.removidos).toContain("mods/jsmd-herdr/scripts/tickets.mjs");
+    expect(existsSync(join(c, "mods/jsmd-herdr/plugins/fluxo/vista.js"))).toBe(true);
+    expect(existsSync(join(c, "mods/jsmd-herdr/plugins/fluxo/tickets.mjs"))).toBe(true);
+    expect(ler(c, INDICE)).toContain('import p_fluxo from "./fluxo/plugin.js";');
+    expect(ler(c, "layouts/jsmd-herdr-mod.json")).toMatch(/"view":\s*"epicos"/);
+    expect(ler(c, "data/jsmd-herdr-mod/epicos/p1/loja.md")).toContain("titulo: Loja");
+  });
+
+  it.skipIf(!antesDoFluxo)("casa de antes do fluxo sem épico: o fluxo fica de fora e nada dele sobra no núcleo", () => {
+    const c = casaDeAntesDoFluxo(false);
+    const r = instalar({ casa: c, fonte: FONTE });
+    expect(r.plugins.migrados ?? []).not.toContain("fluxo");
+    expect(existsSync(join(c, "mods/jsmd-herdr/vistas/epicos.js"))).toBe(false);
+    expect(existsSync(join(c, "mods/jsmd-herdr/plugins/fluxo"))).toBe(false);
+    expect(ler(c, "layouts/jsmd-herdr-mod.json")).not.toMatch(/"view":\s*"epicos"/);
   });
 });
 

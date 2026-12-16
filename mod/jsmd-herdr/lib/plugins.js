@@ -31,10 +31,12 @@
 //     vistas?: { [nome]: Classe },  // vistas do plugin com tela (MP-b, Q1): `main.js` roteia `props().view` para elas
 //     janelas?: [{ id, nome, icone, vista, tecla?, posicao? }],  // abas do painel da direita, somadas às do núcleo
 //     barra?: { iconeDoAgente?(t, agente, ctx), botaoDoCabecalho?(t, ctx) },  // ponto de extensão da barra (M6-p)
+//     config?: { secoes?: [{ id, nome, icone, dica, posicao?, criar?(cx), soltar?(estado), render(t, estado, cx, ctx) }] },
+//     entrada?: { acoes?: [(t, item, ctx) => any] },  // ações no rodapé de cada cartão da Entrada
 //   }
 // O bloco de layout do plugin com tela (a pilha `janelas` ou `centro`) e o `link_handlers` vêm do `plugin.json`, que o
 // instalador lê para gerar o layout instalado (`montarLayout`): o plugin não toca no layout em tempo de execução.
-// O `ctx` da fonte: { rodar({ argv, pasta, segundos, programa }), rodarNode(script, args, segundos), lerArquivo(c),
+// O `ctx` da fonte: { rodar({ argv, pasta, segundos, programa }), rodarNode(script, args, segundos, pasta?), lerArquivo(c),
 // casa(), casaDoApp(), pastaDeUso(id), pastaDoPlugin(id), arquivoDaChave(idDoProvedor), agentes(), agora() }.
 //
 // O que não segue o contrato não derruba o núcleo: fica fora e vira uma linha em `erros`.
@@ -53,8 +55,13 @@ export const IDS_DOS_PLUGINS_NOSSOS = Object.freeze(["codex", "agy", "kiro", "gr
 
 /** As vistas do núcleo (`main.js`, `VISTAS`): um plugin não toma esses nomes. */
 export const VISTAS_DO_NUCLEO = Object.freeze([
-  "entrada", "epicos", "capturar", "topo", "barra", "borda", "espiar", "geral", "aviso", "pasta", "painel", "config", "git",
+  "entrada", "capturar", "topo", "barra", "borda", "espiar", "geral", "aviso", "pasta", "painel", "config", "git",
   "branches", "worktrees", "arquivos", "contas", "novo", "confirmar", "trocar", "desconhecida",
+]);
+
+/** As seções do núcleo na área de configurações (`vistas/config.js`, `SECOES`): um plugin não toma esses ids. */
+export const SECOES_DO_NUCLEO = Object.freeze([
+  "aparencia", "pastas", "teclas", "painel", "editor", "contas", "proprios", "plugins", "herdr",
 ]);
 
 /** O Claude é do núcleo: a vista Contas e a equipe sempre o têm. */
@@ -135,21 +142,43 @@ function janelaDe(j, plugin, vistas, erros) {
   };
 }
 
+function secaoDeConfigDe(s, plugin, erros) {
+  if (!ehObjeto(s) || typeof s.id !== "string" || !RE_ID.test(s.id) || !texto(s.nome, 40) || !texto(s.icone, 40) || !texto(s.dica, 200) || typeof s.render !== "function") {
+    erros.push(`${plugin}: seção de config ${s?.id ?? "?"} sem id válido, nome, ícone, dica ou render`);
+    return null;
+  }
+  return {
+    id: s.id,
+    nome: texto(s.nome, 40),
+    icone: texto(s.icone, 40),
+    dica: texto(s.dica, 200),
+    posicao: numero(s.posicao, 1000),
+    criar: typeof s.criar === "function" ? s.criar : null,
+    soltar: typeof s.soltar === "function" ? s.soltar : null,
+    render: s.render,
+    plugin,
+  };
+}
+
 /**
- * O registro: `{ plugins, erros, provedores, equipe, confianca, esperas, vistas, janelas, barra, mods, botoes }`.
- * `opcoes`: `vistasDoNucleo` e `janelasDoNucleo` (nomes que um plugin não toma), `mods` (os plugins de pasta própria instalados,
+ * O registro: `{ plugins, erros, provedores, equipe, confianca, esperas, vistas, janelas, barra, config, entrada, mods, botoes }`.
+ * `opcoes`: `vistasDoNucleo`, `janelasDoNucleo` e `secoesDoNucleo` (nomes que um plugin não toma), `mods` (os plugins de pasta própria instalados,
  * do índice) e `botoes` (os botões deles nas ferramentas do topo, do índice: `{ mod, coluna, icone, dica }`). `provedores` traz o Claude primeiro e os dos plugins pela `posicao`; `equipe` não traz o Claude (é da
  * `lib/equipe.js`). Ids repetidos: vale o primeiro.
  * @param {any} lista
- * @param {{ vistasDoNucleo?: readonly string[], janelasDoNucleo?: string[], mods?: string[], botoes?: any[] }} [opcoes]
+ * @param {{ vistasDoNucleo?: readonly string[], janelasDoNucleo?: string[], secoesDoNucleo?: readonly string[], mods?: string[], botoes?: any[] }} [opcoes]
  */
-export function montarRegistro(lista, { vistasDoNucleo = [], janelasDoNucleo = [], mods = [], botoes = [] } = {}) {
+export function montarRegistro(lista, { vistasDoNucleo = [], janelasDoNucleo = [], secoesDoNucleo = SECOES_DO_NUCLEO, mods = [], botoes = [] } = {}) {
   const erros = [];
   const vistas = {};
   const janelas = [];
   const barra = { iconeDoAgente: [], botaoDoCabecalho: [] };
+  const secoesDeConfig = [];
+  const entrada = { acoes: [] };
   const reservadas = new Set(vistasDoNucleo);
   const idsDeJanela = new Set(janelasDoNucleo);
+  const secoesReservadas = new Set(secoesDoNucleo);
+  const idsDeSecao = new Set();
   const plugins = [];
   const provedores = [{ ...CLAUDE, plugin: null, leitor: true, agente: null, fonte: null }];
   const equipe = [];
@@ -196,10 +225,34 @@ export function montarRegistro(lista, { vistasDoNucleo = [], janelasDoNucleo = [
     }
     if (ehObjeto(p.barra))
       for (const k of ["iconeDoAgente", "botaoDoCabecalho"]) if (typeof p.barra[k] === "function") barra[k].push({ plugin: p.id, f: p.barra[k] });
+    if (p.config !== undefined) {
+      if (!ehObjeto(p.config)) erros.push(`${p.id}: config não é um objeto`);
+      else if (p.config.secoes !== undefined) {
+        if (!Array.isArray(p.config.secoes)) erros.push(`${p.id}: config.secoes não é uma lista`);
+        else for (const x of p.config.secoes) {
+          const v = secaoDeConfigDe(x, p.id, erros);
+          if (!v) continue;
+          if (secoesReservadas.has(v.id)) erros.push(`${p.id}: seção de config ${v.id} é do núcleo`);
+          else if (idsDeSecao.has(v.id)) erros.push(`${p.id}: seção de config ${v.id} repetida`);
+          else (idsDeSecao.add(v.id), secoesDeConfig.push(v));
+        }
+      }
+    }
+    if (p.entrada !== undefined) {
+      if (!ehObjeto(p.entrada)) erros.push(`${p.id}: entrada não é um objeto`);
+      else if (p.entrada.acoes !== undefined) {
+        if (!Array.isArray(p.entrada.acoes)) erros.push(`${p.id}: entrada.acoes não é uma lista`);
+        else for (const f of p.entrada.acoes) {
+          if (typeof f === "function") entrada.acoes.push({ plugin: p.id, f });
+          else erros.push(`${p.id}: ação da Entrada não é função`);
+        }
+      }
+    }
   }
   const ordenados = [provedores[0], ...provedores.slice(1).map((x, i) => ({ x, i })).sort((a, b) => a.x.posicao - b.x.posicao || a.i - b.i).map((y) => y.x)];
+  const secoesOrdenadas = secoesDeConfig.map((x, i) => ({ x, i })).sort((a, b) => a.x.posicao - b.x.posicao || a.i - b.i).map((y) => y.x);
   const modsValidos = [...new Set((Array.isArray(mods) ? mods : []).filter((m) => typeof m === "string" && RE_ID.test(m) && m !== "jsmd-herdr"))];
-  return { plugins, erros, provedores: ordenados, equipe, confianca, esperas, vistas, janelas, barra, mods: modsValidos, botoes: botoesValidos(botoes, modsValidos) };
+  return { plugins, erros, provedores: ordenados, equipe, confianca, esperas, vistas, janelas, barra, config: { secoes: secoesOrdenadas }, entrada, mods: modsValidos, botoes: botoesValidos(botoes, modsValidos) };
 }
 
 /** O ícone de um botão: um SVG dentro da pasta do mod, sem `..` nem caminho absoluto. */

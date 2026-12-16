@@ -44,11 +44,23 @@ export function setasDoHistorico(t, { podeVoltar, podeAvancar, aoIr }) {
     .child(seta("avancar", "chevron-right", "Avançar (alt-→)", podeAvancar, 1));
 }
 
-/** O ícone do programa de um terminal (o `Program` do herdr), ou o de terminal genérico. */
+/**
+ * O ícone do programa de um terminal (o `Program` do herdr), ou o de terminal genérico. Com `selo` (o Program de um
+ * agente próprio, `lib/agentes-proprios-do-mod.js`), o logo da empresa vai pequeno no canto inferior esquerdo; abaixo
+ * de 12 px não cabe e fica só o ícone.
+ */
 export function iconeDoPrograma(t, programa, tamanho = 14) {
   const p = programa ?? {};
-  if (p.icon && !p.tint) return image(p.icon).size(tamanho).flex_none();
-  return svg(p.icon || icone("terminal")).size(tamanho).flex_none().text_color(p.tint && p.color ? (t[p.color] ?? p.color) : t.muted);
+  const base = p.icon && !p.tint
+    ? image(p.icon).size(tamanho).flex_none()
+    : svg(p.icon || icone("terminal")).size(tamanho).flex_none().text_color(p.tint && p.color ? (t[p.color] ?? p.color) : t.muted);
+  if (!p.selo || tamanho < 12) return base;
+  const lado = Math.round(tamanho * 0.6);
+  // sem fundo (como os selos da direita, `comSelos`): o da linha muda com o foco e o hover
+  return div().relative().size(tamanho).flex_none()
+    .child(base)
+    .child(div().id(`selo-${p.proprio ?? "agente"}`).absolute().left(-Math.round(lado / 3)).bottom(-Math.round(lado / 3)).size(lado)
+      .child(image(p.selo).size(lado)));
 }
 
 /**

@@ -12,12 +12,12 @@ import { Input, InputState, Textarea, TextareaState, h_flex, v_flex } from "gpui
 import {
   acrescentarMembro, bloquearProvedor, definirLimites, editarMembro, equipeDaPasta, equipeGuardada, liberarProvedor, motivoDaIndisponivel, nomeDoPrograma, programaInstalado,
   programas, removerMembro,
-} from "../lib/equipe.js";
-import { definirInstrucoesDoEpico, gravarEquipe, lerEquipeDoMod, previaDasOrientacoes } from "../lib/gestor-do-mod.js";
-import { tickets } from "../lib/tickets-do-mod.js";
-import { cena } from "./estado.js";
-import { nota, subtitulo, tituloDaSecao } from "./pecas-config.js";
-import { blocoDePasta, botaoDeTexto } from "./ui.js";
+} from "./equipe.js";
+import { definirInstrucoesDoEpico, gravarEquipe, lerEquipeDoMod, previaDasOrientacoes } from "./gestor-do-mod.js";
+import { tickets } from "./tickets-do-mod.js";
+import { cena } from "../../vistas/estado.js";
+import { nota, subtitulo, tituloDaSecao } from "../../vistas/pecas-config.js";
+import { blocoDePasta, botaoDeTexto } from "../../vistas/ui.js";
 
 const ESFORCOS = ["low", "medium", "high"];
 

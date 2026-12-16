@@ -111,7 +111,7 @@ describe("trocarEscopo", () => {
   const B = [sp("b1", 3, "/r/b1"), sp("b2", 4, "/r/b2")];
   const todas = [...A, ...B];
   const inicial = { v: 1, escopo: null as string | null, ultimo: {} as Record<string, string> };
-  const chave = (s: { folder: string }) => JSON.stringify([null, s.folder]);
+  const chave = (s: { id: string }) => JSON.stringify([null, `id:${s.id}`]);
 
   it("sem lembrança cai no primeiro", () => {
     const r = trocarEscopo(inicial, "pB", B, A[0]);
@@ -158,11 +158,11 @@ describe("trocarEscopo", () => {
     expect(r.selecionar).toBe("a1");
     expect(r.estado.ultimo).toEqual({});
   });
-  it("não muda o estado recebido e usa a chave padrão (folder/machine/id)", () => {
+  it("não muda o estado recebido e usa a chave padrão (máquina e id)", () => {
     const entrada = { v: 1, escopo: "pA" as string | null, ultimo: {} };
     const r = trocarEscopo(entrada, null, todas, sp("s", 1, "/p/", "m1"));
     expect(entrada).toEqual({ v: 1, escopo: "pA", ultimo: {} });
-    expect(r.estado.ultimo).toEqual({ pA: JSON.stringify(["m1", "/p"]) });
+    expect(r.estado.ultimo).toEqual({ pA: JSON.stringify(["m1", "id:s"]) });
     const r2 = trocarEscopo(entrada, null, todas, sp("k", 1, ""));
     expect(r2.estado.ultimo.pA).toBe(JSON.stringify([null, "id:k"]));
   });

@@ -23,24 +23,27 @@ describe("TECLAS", () => {
     expect(TECLAS["alt-right"]).toBe("jsmd-herdr.topo.avancar");
     expect(TECLAS["ctrl-tab"]).toBe("jsmd-herdr.topo.trocar:1");
     expect(TECLAS["ctrl-shift-tab"]).toBe("jsmd-herdr.topo.trocar:-1");
-    expect(Object.keys(TECLAS)).toHaveLength(9 + 15 + 7 + 1);
-    // a de Portas vem com o plugin (o instalador junta no keys.json, MP-b): sem ele, nenhuma tecla
+    expect(Object.keys(TECLAS)).toHaveLength(9 + 15 + 6 + 1);
+    // as de Portas e Épicos vêm com o plugin (o instalador junta no keys.json, MP-b): sem ele, nenhuma tecla
     expect((TECLAS as Record<string, string>)["ctrl-alt-6"]).toBeUndefined();
+    expect((TECLAS as Record<string, string>)["ctrl-alt-8"]).toBeUndefined();
   });
-  it("uma tecla por janela do núcleo, fixa (a 6 fica para Portas, que é plugin)", () => {
+  it("uma tecla por janela do núcleo, fixa (a 6 e a 8 ficam para Portas e Épicos, que são plugins)", () => {
     const t = TECLAS as Record<string, string>;
     // a ordem da faixa mudou (2026-12-06), as teclas não: cada janela segue com a dela
     for (const j of JANELAS) expect(t[teclaDaJanela(j.id)!], j.id).toBe(`jsmd-herdr.topo.janela:${j.id}`);
     expect(Object.fromEntries(JANELAS.map((j) => [j.id, teclaDaJanela(j.id)]))).toEqual({
-      git: "ctrl-alt-1", branches: "ctrl-alt-2", worktrees: "ctrl-alt-3", arquivos: "ctrl-alt-4", contas: "ctrl-alt-5", entrada: "ctrl-alt-7", epicos: "ctrl-alt-8",
+      git: "ctrl-alt-1", branches: "ctrl-alt-2", worktrees: "ctrl-alt-3", arquivos: "ctrl-alt-4", contas: "ctrl-alt-5", entrada: "ctrl-alt-7",
     });
     expect(teclaDaJanela("nao-existe")).toBeNull();
   });
 
   it("a tecla de uma janela de plugin vem do registro (com o plugin) e some sem ele", () => {
     expect(teclaDaJanela("portas")).toBe("ctrl-alt-6");
+    expect(teclaDaJanela("epicos")).toBe("ctrl-alt-8");
     usarPlugins([]);
     expect(teclaDaJanela("portas")).toBeNull();
+    expect(teclaDaJanela("epicos")).toBeNull();
     usarPlugins(TODOS);
   });
   it("ACOES lista as ações sem repetir nem argumento", () => {

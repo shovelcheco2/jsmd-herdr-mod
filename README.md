@@ -13,25 +13,36 @@ As regras para quem trabalha aqui (pessoa ou agente) estão em [AGENTS.md](AGENT
   agente; dois cliques numa aba (ou Renomear… no botão direito) dão outro nome a ela. Uma sessão fixada (Fixar no
   botão direito, o pin do herdr) vai para a esquerda do topo só com o ícone, abre o nome com o mouse em cima, pergunta
   antes de fechar pelo × e ganha um alfinete na barra. O Remote Control do Claude (`claude rc`) aparece na barra com
-  uma antena.
+  uma antena. Cada espaço guarda o seu: dois espaços da mesma pasta recolhem, ordenam e arquivam em separado. No botão
+  direito de um agente, Copiar ID da sessão copia o id da sessão do Claude Code ou do Codex.
+- **Agentes próprios.** Um programa com outra conta ou outra configuração (o claude da empresa, por exemplo) ganha
+  nome e o logo da empresa num selo no canto do ícone. Ele é reconhecido por uma variável de ambiente do processo
+  (`CLAUDE_CONFIG_DIR=~/.claude-empresa`), então vale também para um alias digitado em qualquer terminal. Na vista
+  Agentes ele tem linha própria, com o uso da conta dele (o mesmo leitor da base, com a variável no ambiente).
+  Configura-se em Configurações → Agentes próprios.
 - **Notificações.** Uma fila do que precisa de você (pedido de permissão, confiar na pasta, turno que terminou), com
   o estado de cada item numa badge, aviso pelo sistema, e uma visão geral dos agentes em raias por estado.
-- **Painel da direita.** Arquivos, Git, Worktrees, Branches, Épicos, Tickets e Agentes, e Portas como plugin; arraste
-  uma aba para mudar a ordem (ela fica guardada).
+- **Painel da direita.** Arquivos, Git, Worktrees, Branches, Tickets e Agentes, e por plugin Épicos e Portas; arraste
+  uma aba para mudar a ordem (ela fica guardada) e escolha em Configurações → Painel quais aparecem (Arquivos e Git
+  sempre).
 - **Ferramentas do topo.** Os botões dos plugins (como o do skillshare e o do escritório), um separador, e as do mod:
   visão geral, plugins e mostrar/esconder o painel. As configurações ficam na engrenagem do cabeçalho da barra lateral.
 - **Agentes.** Uso e limites do Claude (pelo `/usage`) e, por plugin, de Codex, Antigravity (agy), Kiro, Grok, Cursor
   e Fireworks; o saldo da DeepSeek, com a chave num arquivo só dela. Tokens e % do limite, nunca dinheiro estimado.
-- **Orquestração.** Épicos e tickets por pasta; um gestor por épico que delega a trabalhadores em worktrees pelo
-  `hc`; um planejador que lê as instruções e o código e propõe tickets para você aprovar.
+  Quando uma janela de uso (5 h, semana ou o teto de um modelo) passa de 80, 90 ou 95%, um aviso, uma vez por janela;
+  cada limiar liga e desliga em Configurações → Agentes.
+- **Orquestração** (plugin `fluxo`). Épicos e tickets por pasta; um épico pode cobrir vários repositórios e ter um
+  contexto próprio; um gestor por épico que delega a trabalhadores em worktrees pelo `hc`; um planejador que lê as
+  instruções e o código e propõe tickets para você aprovar.
 - **Plugins.** Um gerenciador nas configurações instala, atualiza e remove, mostrando antes o que muda: os provedores,
   Portas, o editor de arquivos, o escritório isométrico, os pets e, de terceiros, o painel do skillshare.
 
-Sem daemon e sem processo residente: o que está escondido não lê nem anima nada.
+Sem daemon e sem processo residente: o que está escondido não lê nem anima nada, salvo o uso dos agentes que podem
+avisar de limite, lido a cada 5 min enquanto algum limiar está ligado.
 
 ## Usar
 
-Precisa de Node 24 ou mais novo e do herdr-app 0.1.20. As versões da plataforma com que tudo foi provado estão em
+Precisa de Node 24 ou mais novo e do herdr-app 0.1.21. As versões da plataforma com que tudo foi provado estão em
 [`versoes.env`](versoes.env).
 
 ```sh

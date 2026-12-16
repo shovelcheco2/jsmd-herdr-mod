@@ -3,8 +3,9 @@
 // está no ticket) é o ícone do programa + o nome + a marca do estado nosso; "precisa de você" tem o fundo de alerta.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ROTULOS } from "../lib/epico.js";
-import { botaoDeTexto, icone, iconeDoPrograma, marcaDeEstado, palavraDoEstado, segurar, translucida } from "./ui.js";
+import { ROTULOS } from "./epico.js";
+import { programaDe } from "../../lib/agentes-proprios-do-mod.js";
+import { botaoDeTexto, icone, iconeDoPrograma, marcaDeEstado, palavraDoEstado, segurar, translucida } from "../../vistas/ui.js";
 
 /** A cor de cada estado de ticket (chave do tema). */
 export const COR_DO_ESTADO = { "a-fazer": "muted", andando: "working", revisao: "accent", pronto: "done", bloqueado: "blocked" };
@@ -54,7 +55,7 @@ export function linhaDoAgente(t, { id, terminal, rotulo, estado, dica, aoClicar,
     .on_mouse_down("left", segurar)
     .on_click((e, cx) => aoClicar?.(e, cx))
     .when(Boolean(aoDireito), (el) => el.on_mouse_down("right", (e, cx) => aoDireito?.(e, cx)))
-    .child(iconeDoPrograma(t, terminal?.program, largo ? 14 : 12))
+    .child(iconeDoPrograma(t, programaDe(terminal?.program, terminal?.address), largo ? 14 : 12))
     .child(div().min_w(0).truncate().when(largo, (el) => el.font_weight(600).text_color(t.foreground)).child(rotulo))
     .child(marcaDeEstado(t, estado, 6))
     .when(Boolean(palavra) && !String(rotulo).includes(palavra ?? ""), (el) => el.child(div().flex_none().text_color(pede ? t.blocked : t.muted).child(palavra ?? "")));

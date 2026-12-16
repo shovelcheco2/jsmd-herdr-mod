@@ -20,11 +20,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { instalar, instalarPlugins } from "../../instalar.ts";
-import { equipeDaPasta, lerEquipe } from "../../mod/jsmd-herdr/lib/equipe.js";
-import { DADOS, argsDoInicio, caminhosDoGestor, nomeDoGestor, orientacoesEfetivas, primeiraMensagem } from "../../mod/jsmd-herdr/lib/gestor.js";
+import { equipeDaPasta, lerEquipe } from "../../mod/jsmd-herdr/plugins/fluxo/equipe.js";
+import { DADOS, argsDoInicio, caminhosDoGestor, nomeDoGestor, orientacoesEfetivas, primeiraMensagem } from "../../mod/jsmd-herdr/plugins/fluxo/gestor.js";
 import { nucleoIsolado, type NucleoIsolado } from "./nucleo.ts";
 
-const TICKETS = join(import.meta.dirname, "../../mod/jsmd-herdr/scripts/tickets.mjs");
+const TICKETS = join(import.meta.dirname, "../../mod/jsmd-herdr/plugins/fluxo/tickets.mjs");
 const PASTA = "p-real";
 const EPICO = "real";
 const LIMITE_MS = 7.5 * 60_000;
@@ -115,7 +115,7 @@ describe.skipIf(!process.env.REAL)("M3 com o claude de verdade: gestor Haiku del
     git(repo, "add", ".");
     git(repo, "commit", "-qm", "início");
     instalar({ casa });
-    instalarPlugins({ casa, nomes: ["codex"] }); // o codex vem do plugin (D79);
+    instalarPlugins({ casa, nomes: ["codex", "fluxo"] }); // o codex vem do plugin (D79), o gestor do fluxo;
     // o programa de tickets em <casa>/mods/jsmd-herdr/scripts e o node em data/jsmd-herdr-mod/node
     nucleo = await nucleoIsolado();
   }, 120_000);

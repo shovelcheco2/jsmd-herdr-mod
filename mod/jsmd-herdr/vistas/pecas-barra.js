@@ -8,6 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { idade as idadeRelativa } from "../lib/sessoes.js";
 import { corDoTipo } from "../lib/fila.js";
 import { nomeComPrograma } from "../lib/nome.js";
+import { programaDe } from "../lib/agentes-proprios-do-mod.js";
 import { blocoDePasta, botao, contador, etiqueta, icone, iconeDoPrograma, marcaDeEstado, monograma, palavraDoEstado, segurar, selo, translucida } from "./ui.js";
 
 /** Título de seção: 11 px, maiúsculas, apagado. */
@@ -137,7 +138,7 @@ export function linhaAgente(t, {
     .on_click(aoClicar)
     .when(Boolean(aoDireito), (el) => el.on_mouse_down("right", aoDireito))
     .when(Boolean(realce?.linha), (el) => el.child(linhaDeQueda(t, `queda-${id}`, realce.linha)))
-    .child(icone ?? iconeDoPrograma(t, a.program, 14))
+    .child(icone ?? iconeDoPrograma(t, programaDe(a.program, a.address), 14))
     .child(div().flex_1().min_w(0).truncate().child(nome))
     .when(temFilhos && filhos.dobrado && Boolean(filhos.urgenteFilhos), (el) => el.child(div().id(`urgente-filhos-${a.address}`).flex_none()
       .child(marcaDeEstado(t, filhos.urgenteFilhos, 6))))
@@ -170,7 +171,7 @@ export function linhaFilho(t, {
     .on_hover(aoPassar)
     .on_click(aoClicar)
     .on_mouse_down("right", aoDireito)
-    .child(iconeDoPrograma(t, agente?.program ?? term.program, 12))
+    .child(iconeDoPrograma(t, programaDe(agente?.program ?? term.program, term.address), 12))
     .child(div().flex_1().min_w(0).truncate().child(nome))
     .child(seloTipoFilho(t, tipo, seloDica))
     .child(div().id(`estado-filho-${term.address}`).flex_none().child(marcaDeEstado(t, estado, 6)))
@@ -191,7 +192,8 @@ export function blocoFilhos(t, paiAddress, recuo, linhas) {
  * do codex no diálogo de confiança, D77); o clique no resto da linha continua levando ao terminal (`dica`). `erro`: o
  * que essa ação não conseguiu, numa linha a mais.
  */
-export function linhaPrecisa(t, { terminal, programa, nome, tipo, origem, idade, aoClicar, dica = null, acao = null, erro = null }) {
+export function linhaPrecisa(t, { terminal, programa: doHerdr, nome, tipo, origem, idade, aoClicar, dica = null, acao = null, erro = null }) {
+  const programa = programaDe(doHerdr, terminal);
   const cor = corDoTipo(t, tipo);
   const estado = palavraDoEstado(tipo);
   const dicaLinha = dica ?? `${nomeComPrograma(nome, programa)} — ${estado}: ir para o agente`; // o nome inteiro mora na dica
@@ -363,13 +365,13 @@ export function linhaArquivada(t, { id, entrada, programa, recuo, agora, sobre, 
 }
 
 /** Linha de aba guardada (`tab.settle`): programa, nome e estado; clique restaura. */
-export function linhaAbaGuardada(t, { id, nome, programa, estado, recuo, sobre, dica, aoClicar, aoPassar, aoFechar }) {
+export function linhaAbaGuardada(t, { id, nome, programa, terminal = null, estado, recuo, sobre, dica, aoClicar, aoPassar, aoFechar }) {
   return h_flex().id(id).h(26).flex_none().pl(recuo + 38).pr(6).gap(7).items_center().rounded(6).text_size(12)
     .text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover))
     .tooltip(dica)
     .on_click(aoClicar)
     .on_hover(aoPassar)
-    .child(iconeDoPrograma(t, programa, 14))
+    .child(iconeDoPrograma(t, programaDe(programa, terminal), 14))
     .child(div().flex_1().min_w(0).truncate().child(nome))
     .child(marcaDeEstado(t, estado, 7))
     .when(sobre, (el) => el.child(botao(t, { id: `fechar-guardada-${id}`, icone: "close", tamanho: 18, dica: "Fechar a aba guardada", aoClicar: aoFechar })));

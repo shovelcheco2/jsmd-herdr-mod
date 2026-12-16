@@ -190,6 +190,16 @@ describe("pasta: menu do espaço", () => {
     guardar([pasta("p-aaaa", "Trabalho", { regras: [{ tipo: "caminho", caminho: "/x", maquina: null }] }), pasta("p-bbbb", "Casa")]);
   });
 
+  it("mover um de dois espaços da mesma pasta não leva o outro (HERDR-77)", () => {
+    const outro = espaco("s2", "site", { index: 2, folder: "/x/repo" });
+    fx.espacos = [...fx.espacos, outro];
+    const m = menu();
+    clicar(m.render(), "mover-p-bbbb", m.cx);
+    expect(estado().atribuicoes[chave]).toBe("p-bbbb");
+    expect(estado().atribuicoes[chaveDoEspaco(outro)]).toBeUndefined();
+    expect(Object.keys(estado().atribuicoes)).toEqual([chave]);
+  });
+
   it("mover para uma pasta fecha o popup", () => {
     const m = menu();
     clicar(m.render(), "mover-p-bbbb", m.cx);

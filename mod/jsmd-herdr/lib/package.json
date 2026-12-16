@@ -1,5 +1,5 @@
 {
   "type": "module",
   "private": true,
-  "description": "Os módulos de lib/ são ESM: o programa de tickets (scripts/tickets.mjs) os importa em Node 18 a 21 também."
+  "description": "Os módulos de lib/ são ESM: o programa de tickets (plugins/fluxo/tickets.mjs) importa o caminhos.js em Node 18 a 21 também."
 }

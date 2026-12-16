@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
-const MARCADOS = ["test/bancada/claude-confianca-real.test.ts", "test/bancada/codex-confianca-real.test.ts", "test/bancada/gestor-real.test.ts", "test/bancada/planejador-real.test.ts", "test/lib/contas/real.test.ts"];
+const MARCADOS = ["test/bancada/claude-confianca-real.test.ts", "test/bancada/claude-rodape-real.test.ts", "test/bancada/codex-confianca-real.test.ts", "test/bancada/gestor-real.test.ts", "test/bancada/planejador-real.test.ts", "test/lib/contas/real.test.ts"];
 
 it("sem REAL e sem os programas no PATH, os arquivos marcados passam (pulados)", () => {
   const env: Record<string, string> = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: process.env.HOME ?? "/tmp" };

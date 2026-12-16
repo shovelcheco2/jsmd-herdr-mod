@@ -24,6 +24,16 @@ describe("Claude (/usage)", () => {
     expect(l.lidoEm).toBe(AGORA);
   });
 
+  it("formato de 2026-12 (claude 2.1.345): '· day 5 of 7 ·' entre o uso e a renovação, e sem a linha da sessão", () => {
+    const agora = Date.parse("2026-12-15T12:00:00Z");
+    const l = lerSaidaDoClaude(amostra("claude/usage-dia-da-semana.json"), agora).leitura!;
+    // "Dec 18, 6am (America/Fortaleza)" = 09:00 UTC
+    expect(l.janelas).toEqual([{ nome: "seven_day", uso: 0.51, renovaEm: Date.parse("2026-12-18T09:00:00Z") }]);
+    expect(l.porModelo).toEqual([{ nome: "Fable", uso: 0.53, renovaEm: Date.parse("2026-12-18T09:00:00Z") }]);
+    // segmento desconhecido em qualquer posição, e renovação ausente
+    expect(lerUsoDoClaude("Current session: 7% used · algo novo", agora)?.janelas).toEqual([{ nome: "five_hour", uso: 0.07 }]);
+  });
+
   it("ausente de dado: o /usage sem as linhas vira aviso; erro do claude (sem login) diz o motivo", () => {
     expect(lerSaidaDoClaude(amostra("claude/usage-sem-dado.json"), AGORA)).toEqual({ aviso: { tipo: "sem-dado", texto: "o /usage não trouxe 5 h nem semana" } });
     expect(lerSaidaDoClaude(amostra("claude/usage-erro.json"), AGORA).aviso).toEqual({ tipo: "erro", texto: "o /usage falhou: Not logged in · Please run /login" });

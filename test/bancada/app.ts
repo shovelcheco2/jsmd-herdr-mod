@@ -55,6 +55,11 @@ export type Janela = {
   teclarSegurando(combinacao: string, ms: number): Promise<void>;
   /** Clica no ponto (x, y) da janela por XTEST (botão 1 esquerdo, 3 direito). Sem gerenciador de janelas, a janela fica em (0, 0). */
   clicarEm(x: number, y: number, botao?: 1 | 3): Promise<void>;
+  /**
+   * Tira a janela do app do display (`XUnmapWindow`) ou a põe de volta (`XMapWindow`). Sem gerenciador de janelas o
+   * `window.minimize` não faz nada; minimizar, no X11, é o gerenciador desmapear a janela, e é isso que aqui se imita.
+   */
+  desmapear(voltar?: boolean): Promise<void>;
   /** Fecha o herdr-app e o abre de novo na mesma casa (o que fica no disco: layout, `.state`, `shared.json`, janelas com `keep`). */
   reiniciar(): Promise<void>;
   /**
@@ -197,6 +202,7 @@ export async function abrirJanela({ nucleo, preparar, strace }: OpcoesDaJanela):
     avisosDoSistema: () => (existsSync(logDoNotify) ? readFileSync(logDoNotify, "utf8").split("\n").filter(Boolean).map((l) => l.split("\x1f").slice(0, -1)) : []),
     teclar: (combinacao) => xtest(casa, ["tecla", combinacao]),
     teclarSegurando: (combinacao, ms) => xtest(casa, ["segurar", combinacao, String(ms)]),
+    desmapear: (voltar = false) => xtest(casa, [voltar ? "mapear" : "desmapear"]),
     clicarEm: (x, y, botao = 1) => xtest(casa, ["clique", String(x), String(y), String(botao)]),
     arrastarEm: (x0, y0, x1, y1, segurarMs = 0) => xtest(casa, ["arrastar", String(x0), String(y0), String(x1), String(y1), String(segurarMs)]),
     async fechar() {
@@ -253,6 +259,18 @@ class Atributos(ctypes.Structure):
                 ("colormap", ctypes.c_ulong), ("map_installed", ctypes.c_int), ("map_state", ctypes.c_int),
                 ("all_event_masks", ctypes.c_long), ("your_event_mask", ctypes.c_long), ("do_not_propagate_mask", ctypes.c_long),
                 ("override_redirect", ctypes.c_int), ("screen", ctypes.c_void_p)]
+def maior(estado):
+    # a maior janela filha da raiz no estado pedido (2 visível, 0 desmapeada) é a do app
+    x.XDefaultRootWindow.restype = ctypes.c_ulong
+    raiz = x.XDefaultRootWindow(ctypes.c_void_p(d))
+    r, p, filhos, n = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
+    x.XQueryTree(ctypes.c_void_p(d), ctypes.c_ulong(raiz), ctypes.byref(r), ctypes.byref(p), ctypes.byref(filhos), ctypes.byref(n))
+    melhor = (None, 0)
+    for i in range(n.value):
+        a = Atributos()
+        x.XGetWindowAttributes(ctypes.c_void_p(d), ctypes.c_ulong(filhos[i]), ctypes.byref(a))
+        if a.map_state == estado and not a.override_redirect and a.width * a.height > melhor[1]: melhor = (filhos[i], a.width * a.height)
+    return melhor[0]
 def origem():
     # a maior janela visível filha da raiz é a do app (sem gerenciador, não há moldura)
     x.XDefaultRootWindow.restype = ctypes.c_ulong
@@ -265,6 +283,12 @@ def origem():
         x.XGetWindowAttributes(ctypes.c_void_p(d), ctypes.c_ulong(filhos[i]), ctypes.byref(a))
         if a.map_state == 2 and a.width * a.height > melhor[2]: melhor = (a.x, a.y, a.width * a.height)
     return melhor[0], melhor[1]
+if sys.argv[1] in ("desmapear", "mapear"):
+    w = maior(2 if sys.argv[1] == "desmapear" else 0)
+    if w is None: sys.exit("não achei a janela")
+    (x.XUnmapWindow if sys.argv[1] == "desmapear" else x.XMapWindow)(ctypes.c_void_p(d), ctypes.c_ulong(w))
+    x.XFlush(ctypes.c_void_p(d)); time.sleep(0.1)
+    x.XCloseDisplay(ctypes.c_void_p(d)); sys.exit(0)
 if sys.argv[1] == "clique":
     ox, oy = origem()
     px, py, b = ox + int(sys.argv[2]), oy + int(sys.argv[3]), int(sys.argv[4])

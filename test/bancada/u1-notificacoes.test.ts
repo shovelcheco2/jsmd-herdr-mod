@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { instalar } from "../../instalar.ts";
-import { chaveDoEspaco } from "../../mod/jsmd-herdr/lib/pastas.js";
+import { chaveAntigaDoEspaco, chaveDoEspaco } from "../../mod/jsmd-herdr/lib/pastas.js";
 import { abrirJanela, temBancadaDeJanela, type Janela } from "./app.ts";
 import { nucleoIsolado, type NucleoIsolado } from "./nucleo.ts";
 
@@ -44,7 +44,7 @@ it.skipIf(!temBancadaDeJanela())("Notificações com espera e finalizado, e um e
     mkdirSync(a);
     mkdirSync(b);
     nucleo = await nucleoIsolado({});
-    j = await abrirJanela({ nucleo, preparar: preparar([chaveDoEspaco({ folder: b, machine: null })]) });
+    j = await abrirJanela({ nucleo, preparar: preparar([chaveAntigaDoEspaco({ folder: b, machine: null })]) });
     await j.fazer("layout.switch", { name: "jsmd-herdr-mod" });
     await expect.poll(async () => (await j!.status()).layout).toBe("jsmd-herdr-mod");
     await j.fazer("space.new", { name: "loja", folder: a, argv: falso("[U1-1] Carrinho", "blocked:kind=permission") });
@@ -59,8 +59,10 @@ it.skipIf(!temBancadaDeJanela())("Notificações com espera e finalizado, e um e
     mkdirSync(dir, { recursive: true });
     expect(await j.captura(join(dir, "u1-notificacoes.png"))).toBe(join(dir, "u1-notificacoes.png"));
     expect((await j.status()).errors).toEqual([]);
-    // o espaço recolhido continua recolhido depois de a barra desenhar com agente dentro dele
-    expect(guardado(j)["jsmd-herdr.pastas"].espacosDobrados).toEqual([chaveDoEspaco({ folder: b, machine: null })]);
+    // o espaço recolhido continua recolhido depois de a barra desenhar com agente dentro dele; a dobra, gravada pela
+    // pasta (como até a v0.2.0), passou para a chave do id (B2 da issue #1)
+    const api = ((await j.ls()).spaces as any[]).find((s) => s.name === "api");
+    expect(guardado(j)["jsmd-herdr.pastas"].espacosDobrados).toEqual([chaveDoEspaco(api)]);
   } finally {
     await j?.fechar();
     await nucleo?.parar();

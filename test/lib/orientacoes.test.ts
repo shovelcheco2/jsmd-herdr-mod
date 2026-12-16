@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { acrescentarMembro, argvDe, bloquearProvedor, definirLimites, equipeDaPasta, lerEquipe, liberarProvedor } from "../../mod/jsmd-herdr/lib/equipe.js";
-import { MARCADOR_USO, orientacoesDoGestor, orientacoesDoTrabalhador } from "../../mod/jsmd-herdr/lib/orientacoes.js";
+import { acrescentarMembro, argvDe, bloquearProvedor, definirLimites, equipeDaPasta, lerEquipe, liberarProvedor } from "../../mod/jsmd-herdr/plugins/fluxo/equipe.js";
+import { MARCADOR_USO, orientacoesDoGestor, orientacoesDoTrabalhador } from "../../mod/jsmd-herdr/plugins/fluxo/orientacoes.js";
 
 const caminhos = { tickets: "/casa/scripts/tickets.mjs", casa: "/casa/data/jsmd-herdr-mod", relatos: "/casa/data/jsmd-herdr-mod/relatos" };
 const padrao = () => equipeDaPasta(lerEquipe(null), "p1");
@@ -44,7 +44,7 @@ describe("orientacoesDoGestor", () => {
     expect(t).not.toMatch(/tickets\.mjs (revisao|pronto|bloquear)\b/);
   });
   it("todo subcomando citado existe no tickets.mjs, com as opções certas", () => {
-    const programa = readFileSync(new URL("../../mod/jsmd-herdr/scripts/tickets.mjs", import.meta.url), "utf8");
+    const programa = readFileSync(new URL("../../mod/jsmd-herdr/plugins/fluxo/tickets.mjs", import.meta.url), "utf8");
     const opcoes = programa.slice(programa.indexOf("const OPCOES"), programa.indexOf("function lerArgumentos"));
     const conhecido = (c: string) => new RegExp(`(^|\\n)\\s*"?${c}"?: \\{`).test(opcoes);
     for (const t of [gestor(), trabalhador()]) {

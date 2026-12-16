@@ -65,18 +65,39 @@ export const JANELAS = [
   { id: "git", nome: "Git", icone: "file-text", tecla: "ctrl-alt-1", posicao: 20 },
   { id: "worktrees", nome: "Worktrees", icone: "copy", tecla: "ctrl-alt-3", posicao: 30 },
   { id: "branches", nome: "Branches", icone: "branch", tecla: "ctrl-alt-2", posicao: 40 },
-  { id: "epicos", nome: "Épicos", icone: "quadro", tecla: "ctrl-alt-8", posicao: 60 },
   { id: "entrada", nome: "Tickets", icone: "bandeja", tecla: "ctrl-alt-7", posicao: 70 },
   { id: "contas", nome: "Agentes", icone: "sliders", tecla: "ctrl-alt-5", posicao: 80 },
 ];
 
-/** Onde mora a ordem que o usuário escolheu arrastando as abas: `{ v: 1, ordem: [id] }`. */
+/** Onde mora a ordem que o usuário escolheu arrastando as abas: `{ v: 1, ordem: [id], desligadas?: [id] }` (as janelas que o usuário desligou). */
 export const CHAVE_DA_ORDEM = "jsmd-herdr.ordemJanelas";
 
 /** A ordem gravada, tolerante: só ids de texto, sem repetir; o que não tem a forma vira lista vazia (a ordem padrão). */
 export function lerOrdemDasJanelas(valor) {
   if (!valor || typeof valor !== "object" || valor.v !== 1 || !Array.isArray(valor.ordem)) return [];
   return [...new Set(valor.ordem.filter((id) => typeof id === "string" && id))];
+}
+
+/** As janelas que não se desligam: Arquivos e Git (usuário, 2026-12-06). */
+export const SEMPRE_LIGADAS = ["arquivos", "git"];
+
+/** As janelas desligadas (`desligadas` do mesmo valor da ordem), tolerante; Arquivos e Git nunca entram. */
+export function lerDesligadas(valor) {
+  if (!valor || typeof valor !== "object" || valor.v !== 1 || !Array.isArray(valor.desligadas)) return [];
+  return [...new Set(valor.desligadas.filter((id) => typeof id === "string" && id && !SEMPRE_LIGADAS.includes(id)))];
+}
+
+/** `lista` sem as desligadas. */
+export const janelasLigadas = (lista, desligadas) => lista.filter((j) => SEMPRE_LIGADAS.includes(j.id) || !desligadas.includes(j.id));
+
+/**
+ * O valor gravado em `CHAVE_DA_ORDEM` com `mudanca` (`ordem` e/ou `desligadas`) sobre o `atual`: um campo não pisa no outro.
+ * Sem desligadas, fica a forma antiga `{ v: 1, ordem }`.
+ */
+export function valorDasJanelas(atual, mudanca) {
+  const ordem = mudanca.ordem ?? lerOrdemDasJanelas(atual);
+  const desligadas = (mudanca.desligadas ? lerDesligadas({ v: 1, desligadas: mudanca.desligadas }) : lerDesligadas(atual));
+  return desligadas.length ? { v: 1, ordem, desligadas } : { v: 1, ordem };
 }
 
 /** `lista` na ordem salva: as que ela cita primeiro, nessa ordem; as outras (janela nova, plugin novo) no fim, na padrão. */

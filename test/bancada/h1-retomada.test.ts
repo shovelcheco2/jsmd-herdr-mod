@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { argvDe } from "../../mod/jsmd-herdr/lib/equipe.js";
+import { argvDe } from "../../mod/jsmd-herdr/plugins/fluxo/equipe.js";
 import { nucleoIsolado, type NucleoIsolado } from "./nucleo.ts";
 
 const REAL = process.env.REAL === "1";

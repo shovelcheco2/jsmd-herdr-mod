@@ -12,6 +12,12 @@
 import { validarCaminhoDaChave } from "./chave.js";
 import { IDS_DOS_PLUGINS_NOSSOS } from "../plugins.js";
 import { registro } from "../registro.js";
+import { provedoresProprios } from "../agentes-proprios.js";
+
+// Os agentes próprios (HERDR-124) entram como provedores: a ponte (`lib/agentes-proprios-do-mod.js`) dá a lista.
+let lerAgentesProprios = () => [];
+/** Quem dá os agentes próprios (`{ id, nome, base, variavel, valor, selo }[]`); os testes trocam. */
+export const usarAgentesProprios = (f) => void (lerAgentesProprios = typeof f === "function" ? f : () => []);
 
 /**
  * Os provedores instalados, na ordem padrão: `{ id, nome, leitor, agente, programa, cor, saldo?, chave?, nota? }`.
@@ -19,7 +25,8 @@ import { registro } from "../registro.js";
  * programas do herdr-app; `saldo`: a fonte traz dinheiro, não limite.
  */
 export function catalogo() {
-  return registro().provedores.map(({ fonte: _f, plugin: _p, posicao: _o, leitura: _l, ...p }) => p);
+  const base = registro().provedores.map(({ fonte: _f, plugin: _p, posicao: _o, leitura: _l, ...p }) => p);
+  return [...base, ...provedoresProprios(base, lerAgentesProprios())];
 }
 
 /**
@@ -31,6 +38,9 @@ export const idsReservados = () => new Set(["claude", ...IDS_DOS_PLUGINS_NOSSOS,
 export const comLeitor = () => new Set(catalogo().filter((p) => p.leitor).map((p) => p.id));
 /** Quantas barras a linha compacta mostra. */
 export const MAX_NA_LINHA = 2;
+
+/** Os limiares do aviso de limite (HERDR-100), globais; cada um liga e desliga em `avisos.desligados`. */
+export const LIMIARES = Object.freeze([80, 90, 95]);
 
 export const CONFIG_VAZIA = Object.freeze({ itens: {}, personalizados: [] });
 
@@ -132,11 +142,13 @@ export function normalizarConfig(bruto) {
       if (lista.length) linha[id] = lista;
     }
   }
+  const desligados = LIMIARES.filter((l) => Array.isArray(bruto.avisos?.desligados) && bruto.avisos.desligados.includes(l));
   return {
     itens,
     personalizados,
     ...(ordem.length ? { ordem } : {}),
     ...(Object.keys(linha).length ? { linha } : {}),
+    ...(desligados.length ? { avisos: { desligados } } : {}),
     ...(bruto.migrado === true ? { migrado: true } : {}),
   };
 }
@@ -215,6 +227,25 @@ export function moverProvedor(cfg, id, passo) {
   [ids[i], ids[j]] = [ids[j], ids[i]];
   const dormentes = (c.ordem ?? []).filter((x) => !ids.includes(x));
   return { ...c, ordem: [...ids, ...dormentes] };
+}
+
+/** Os limiares ligados do aviso de limite, em ordem. */
+export const limiaresLigados = (cfg) => {
+  const fora = normalizarConfig(cfg).avisos?.desligados ?? [];
+  return LIMIARES.filter((l) => !fora.includes(l));
+};
+
+/**
+ * Liga ou desliga um limiar (80, 90 ou 95); outro número devolve a configuração igual.
+ * @returns {ReturnType<typeof normalizarConfig>}
+ */
+export function alternarLimiar(cfg, n) {
+  const c = normalizarConfig(cfg);
+  if (!LIMIARES.includes(n)) return c;
+  const fora = c.avisos?.desligados ?? [];
+  const novos = LIMIARES.filter((l) => (l === n ? !fora.includes(l) : fora.includes(l)));
+  const { avisos: _a, ...resto } = c;
+  return novos.length ? { ...resto, avisos: { desligados: novos } } : resto;
 }
 
 export const alternarVisivel = (cfg, id) => comItem(cfg, id, (it) => ({ ...it, visivel: it.visivel === false }));

@@ -31,6 +31,10 @@ O orçamento de desempenho é a seção 4.1 do plano. Escreva o código já assi
 - **O `render` é o sinal de "à mostra".** Cópia escondida segue viva e com timer, mas não desenha. Leitura periódica
   usa `lib/periodico.js` (`armar` no `init`, `noRender` no `render`): o timer só marca que venceu e o `render`
   começa a leitura.
+- **Exceção: a vigia dos limites** (`lib/limites-do-mod.js`, aviso de 80/90/95%). Armada só pela barra do layout,
+  nunca pela Espiar, lê a cada 5 min mesmo escondida, só os provedores que podem avisar (sem esperas nem saldo) e só
+  com algum limiar ligado; pula a leitura quando eles foram lidos há pouco. O custo dela é cobrado em
+  `test/vistas/limites.test.ts`; o orçamento das vistas (`test/vistas.test.ts`) a desliga.
 - **Vigia de pasta só com a vista à mostra.** A cópia escondida não recebe `close()`: quem percebe que ela sumiu é
   `lib/presenca.js` (duas batidas do timer sem `render` no meio). A vista aloca no `aoVoltar`, solta no `aoEsconder` e
   no `close()`, e relê ao voltar. O `modo` do que alocou é lido a cada `render`, porque uma vigia pode virar manual.
@@ -43,7 +47,7 @@ O orçamento de desempenho é a seção 4.1 do plano. Escreva o código já assi
 - **Módulos de `lib/` sem dependência da plataforma** recebem o que precisam por parâmetro e são testados sem calço.
   As pontes (`*-do-mod.js` e `publicar.js`) são a exceção: ligam o módulo puro à API de verdade. Programas de fora
   em Node (`scripts/`) rodam com o Node que o instalador gravou (`node-do-mod.js`); o épico só se grava pelo
-  programa de tickets (`tickets-do-mod.js` → `scripts/tickets.mjs`, D56).
+  programa de tickets do plugin `fluxo` (`plugins/fluxo/tickets-do-mod.js` → `plugins/fluxo/tickets.mjs`, D56).
 - **A cola das vistas é `vistas/estado.js`**: monta a cena (pastas, escopo, repositórios, fila) e concentra as ações
   que gravam. Conta de regra não mora numa vista: vai para um módulo de `lib/`.
 - **Provedor que não é o Claude mora num plugin embutido** (`plugins/<id>/`, contrato em `lib/plugins.js`, D79 a
@@ -52,7 +56,10 @@ O orçamento de desempenho é a seção 4.1 do plano. Escreva o código já assi
   recebe o que precisa pelo `ctx` da fonte. **Exceção, o plugin com tela** (Portas, os pets; D81 revisado): o arquivo de
   vista dele (`plugins/<id>/vista.js`) importa `gpui-kit`, `gpui-base`, `herdr` e as peças do núcleo
   (`../../vistas/ui.js`, `../../vistas/estado.js`, `../../lib/*`), como qualquer vista; o `plugin.js` continua sem a
-  plataforma. O bloco do layout e a tecla vão no `plugin.json`: o instalador gera o layout e junta a tecla.
+  plataforma. O bloco do layout e a tecla vão no `plugin.json`: o instalador gera o layout e junta a tecla. O `fluxo`
+  (gestor e épicos) tem mais telas e pontes: `pecas-epicos.js`, `config-gestor.js`, `entrada-acoes.js` e os
+  `*-do-mod.js` dele também importam a plataforma; os módulos puros dele (`epico`, `equipe`, `gestor`, `orientacoes`,
+  `rotulos-do-epico`) não. A seção da Config e a ação da Entrada entram pelos pontos `config.secoes` e `entrada.acoes`.
 - **Sem um plugin, nada dele existe** (L14): nem aba, nem tecla, nem bloco no layout, nem item de menu. O editor é
   plugin de pasta própria: pergunte a `editorInstalado()` (`vistas/estado.js`) antes de oferecer "Abrir no editor".
 - **O que espera um `await` depois de um clique vai numa tarefa** (`cx.spawn(async (cx) => …)`), cujo `cx` vale

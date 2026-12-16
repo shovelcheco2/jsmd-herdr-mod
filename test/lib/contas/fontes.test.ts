@@ -124,6 +124,18 @@ describe("Claude pelo comando do daemon", () => {
     expect(readFileSync(join(casa, "onde"), "utf8").trim()).toBe(pastaDeUso(casaDoApp, "claude"));
     expect(readFileSync(join(casa, "args"), "utf8").trim()).toBe("-p --output-format json --no-session-persistence --strict-mcp-config /usage");
   });
+  it("agente próprio: o mesmo /usage, com a variável da regra no ambiente (~ é a casa) e pasta própria", async () => {
+    programa("claude", `echo "$CLAUDE_CONFIG_DIR" > "$HOME/config-dir"; pwd > "$HOME/onde"; cat "${AMOSTRAS}claude/usage.json"`);
+    const f = criarFontes({ registro: registro(), exec, lerArquivo: async () => null, casa: () => casa, casaDoApp: () => casaDoApp,
+      agora: () => Date.parse("2026-11-12T20:00:00Z"), proprios: [{ id: "proprio-empresa", base: "claude", variavel: "CLAUDE_CONFIG_DIR", valor: "~/.claude-empresa" }] });
+    const pessoal = await f.claude();
+    expect(readFileSync(join(casa, "config-dir"), "utf8").trim()).toBe("");
+    const r = await f["proprio-empresa"]();
+    expect(r).toEqual(pessoal);
+    expect(readFileSync(join(casa, "config-dir"), "utf8").trim()).toBe(`${casa}/.claude-empresa`);
+    expect(readFileSync(join(casa, "onde"), "utf8").trim()).toBe(pastaDeUso(casaDoApp, "proprio-empresa"));
+  });
+
   it("ausente: claude fora do PATH e de ~/.local/bin", async () => {
     expect(await fontes().claude()).toEqual({ aviso: { tipo: "ausente", texto: "claude não encontrado" } });
   });
@@ -174,6 +186,17 @@ describe("Kiro pelo uso.mjs (ACP)", () => {
   it("ausente: kiro-cli fora do PATH; pela fonte, vira 'kiro-cli não encontrado'", async () => {
     programa("node", `exec "${process.execPath}" "$@"`);
     expect(await fontes().kiro()).toEqual({ aviso: { tipo: "ausente", texto: "kiro-cli não encontrado" } });
+  });
+  it("roda na pasta vazia do Kiro, nunca onde o herdr estiver (o embrulho da jaula recusa a HOME e sai com 2)", async () => {
+    programa("node", `exec "${process.execPath}" "$@"`);
+    programa("kiro-cli", `pwd > "$HOME/onde"; printf '\njail: rode o agente dentro de um repositório\nmais\n' >&2; exit 2`);
+    expect(await fontes().kiro()).toEqual({ aviso: { tipo: "erro", texto: "o kiro-cli saiu (2): jail: rode o agente dentro de um repositório" } });
+    expect(readFileSync(join(casa, "onde"), "utf8").trim()).toBe(pastaDeUso(casaDoApp, "kiro"));
+  });
+  it("kiro-cli que sai sem responder e sem stderr: o código", async () => {
+    programa("node", `exec "${process.execPath}" "$@"`);
+    programa("kiro-cli", "exit 3");
+    expect(await fontes().kiro()).toEqual({ aviso: { tipo: "erro", texto: "o kiro-cli saiu (3) sem responder" } });
   });
   it("kiro-cli que sai com 127 (o embrulho não achou o programa): ausente, como os outros, e não \"saiu (127)\"", async () => {
     expect(JSON.parse(await kiro("127"))).toEqual({ ausente: "kiro-cli" });

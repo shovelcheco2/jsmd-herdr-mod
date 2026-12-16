@@ -1,0 +1,40 @@
+{
+  "id": "fluxo",
+  "nome": "Fluxo",
+  "descricao": "O gestor e os épicos: a janela Épicos, a seção Gestor e equipe da Config, o Virar ticket da Entrada e o programa de tickets.",
+  "forma": "embutido",
+  "provedores": [],
+  "programas": [],
+  "delegate": false,
+  "layout": {
+    "janelas": [
+      {
+        "id": "epicos",
+        "type": "block",
+        "content": {
+          "mod": "jsmd-herdr",
+          "props": {
+            "view": "epicos"
+          }
+        }
+      }
+    ]
+  },
+  "teclas": {
+    "ctrl-alt-8": "jsmd-herdr.topo.janela:epicos"
+  },
+  "substitui": [
+    "mods/jsmd-herdr/lib/epico.js",
+    "mods/jsmd-herdr/lib/equipe.js",
+    "mods/jsmd-herdr/lib/gestor.js",
+    "mods/jsmd-herdr/lib/gestor-do-mod.js",
+    "mods/jsmd-herdr/lib/orientacoes.js",
+    "mods/jsmd-herdr/lib/rotulos-do-epico.js",
+    "mods/jsmd-herdr/lib/tickets-do-mod.js",
+    "mods/jsmd-herdr/scripts/tickets.mjs",
+    "mods/jsmd-herdr/vistas/epicos.js",
+    "mods/jsmd-herdr/vistas/pecas-epicos.js",
+    "mods/jsmd-herdr/vistas/config-gestor.js"
+  ],
+  "migrarComDados": ["epicos"]
+}

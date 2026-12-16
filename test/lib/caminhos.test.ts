@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ARQUIVO_DO_NODE, DADOS, PASTAS_DE_DADOS, SCRIPT_DE_TICKETS, caminhosDe } from "../../mod/jsmd-herdr/lib/caminhos.js";
+import { ARQUIVO_DO_NODE, DADOS, PASTAS_DE_DADOS, caminhosDe } from "../../mod/jsmd-herdr/lib/caminhos.js";
 import { PASTAS_DE_DADOS as DO_INSTALADOR } from "../../instalar.ts";
 
 describe("lib/caminhos.js", () => {
@@ -16,11 +16,19 @@ describe("lib/caminhos.js", () => {
       expect(c.relatos).toBe("/c/data/jsmd-herdr-mod/relatos");
       expect(c.tmp).toBe("/c/data/jsmd-herdr-mod/tmp");
       expect(c.node).toBe(`/c/${ARQUIVO_DO_NODE}`);
-      expect(c.tickets).toBe(`/c/${SCRIPT_DE_TICKETS}`);
+      expect(c.especializacoes).toBe("/c/data/jsmd-herdr-mod/especializacoes");
+      expect(c.catalogo).toBe("/c/data/jsmd-herdr-mod/catalogo.json");
+      expect(c.backupDaEquipe).toBe("/c/data/jsmd-herdr-mod/equipe-antes-do-catalogo.json");
+      expect(c).not.toHaveProperty("tickets"); // o programa de tickets é do plugin fluxo (rotulos-do-epico.js)
     }
   });
-  it("o instalador cria as mesmas pastas de dados", () => {
+  it("o arquivo do aviso de limite (o \"já avisado\", HERDR-100) mora nos dados do mod", () => {
+    expect(caminhosDe("/c").avisosDeLimite).toBe("/c/data/jsmd-herdr-mod/avisos-de-limite.json");
+  });
+
+  it("o instalador cria as mesmas pastas de dados, sem a das especializações (pasta vazia impediria os padrões)", () => {
     expect(DO_INSTALADOR).toEqual(PASTAS_DE_DADOS);
+    expect(PASTAS_DE_DADOS).not.toContain("especializacoes");
   });
   it("nenhum módulo do mod escreve a pasta de dados à mão (só caminhos.js a conhece)", () => {
     const mod = join(import.meta.dirname, "../../mod/jsmd-herdr");

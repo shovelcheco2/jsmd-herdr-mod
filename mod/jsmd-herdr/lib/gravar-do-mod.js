@@ -18,3 +18,20 @@ export async function gravarCriandoPasta(caminho, texto, esperado = null) {
     await writeTextFile(caminho, texto, null);
   }
 }
+
+/**
+ * `cp -- origem destino` (o arquivo como está, binário inclusive); se a pasta do destino falta, cria e tenta de novo.
+ * Devolve o resultado do `exec` da última tentativa.
+ * @param {string} origem @param {string} destino
+ */
+export async function copiarCriandoPasta(origem, destino) {
+  const r = await exec("cp", ["--", origem, destino], { timeout: 10000 });
+  if (r.code === 0) return r;
+  await exec("mkdir", ["-p", "--", pastaDe(destino)], { timeout: 5000 });
+  return exec("cp", ["--", origem, destino], { timeout: 10000 });
+}
+
+/** Cria a pasta (`mkdir -p`), para quem precisa dela sem gravar nada ainda (a pasta neutra do gestor, G02). */
+export async function criarPasta(pasta) {
+  await exec("mkdir", ["-p", "--", pasta], { timeout: 5000 });
+}

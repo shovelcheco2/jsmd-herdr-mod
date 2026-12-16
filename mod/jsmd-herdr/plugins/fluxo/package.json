@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "Os módulos do plugin fluxo são ESM: o programa de tickets (tickets.mjs) os importa em Node 18 a 21 também."
+}

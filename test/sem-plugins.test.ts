@@ -9,10 +9,12 @@ import { idsParaLer } from "../mod/jsmd-herdr/lib/contas/apresentacao.js";
 import { alternarVisivel, normalizarConfig, provedores } from "../mod/jsmd-herdr/lib/contas/config.js";
 import { leitorDasContas } from "../mod/jsmd-herdr/lib/contas-do-mod.js";
 import { zerarConfianca } from "../mod/jsmd-herdr/lib/confianca-do-mod.js";
-import { acrescentarMembro, definirLimites, equipeDaPasta, lerEquipe, liberarProvedor, programas } from "../mod/jsmd-herdr/lib/equipe.js";
-import { iniciarGestor } from "../mod/jsmd-herdr/lib/gestor-do-mod.js";
-import { orientacoesDoGestor } from "../mod/jsmd-herdr/lib/orientacoes.js";
+import { zerarLimites } from "../mod/jsmd-herdr/lib/limites-do-mod.js";
+import { acrescentarMembro, definirLimites, equipeDaPasta, lerEquipe, liberarProvedor, programas } from "../mod/jsmd-herdr/plugins/fluxo/equipe.js";
+import { iniciarGestor } from "../mod/jsmd-herdr/plugins/fluxo/gestor-do-mod.js";
+import { orientacoesDoGestor } from "../mod/jsmd-herdr/plugins/fluxo/orientacoes.js";
 import { usarPlugins } from "../mod/jsmd-herdr/lib/registro.js";
+import fluxo from "../mod/jsmd-herdr/plugins/fluxo/plugin.js";
 import { achar, clicar, texto } from "./calco/gpui-kit.js";
 import { fx, zerar } from "./calco/herdr.js";
 import { montar } from "./calco/montar.ts";
@@ -67,6 +69,7 @@ async function rodarTudo() {
 beforeEach(() => {
   zerar();
   zerarConfianca();
+  zerarLimites();
   leitorDasContas.zerar();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(T0);
@@ -82,6 +85,9 @@ describe("sem nenhum plugin, com dez agentes", () => {
   beforeEach(() => void usarPlugins([], []));
 
   it("10 min com todas as vistas à mostra: nenhuma leitura, escrita, exec, hc ou timer dos provedores retirados", async () => {
+    // os limiares desligados: a vigia dos limites da barra (HERDR-100) leria o Claude a cada 5 min; o custo dela é
+    // cobrado em test/vistas/limites.test.ts
+    fx.compartilhado["jsmd-herdr.contas.config"] = { avisos: { desligados: [80, 90, 95] } };
     const montadas = await rodarTudo();
     expect(pedidos().filter((p) => DELES.test(p))).toEqual([]);
     expect(fx.chamadas.hc).toEqual([]); // a tela do codex na subida não se lê sem o plugin dele
@@ -122,7 +128,13 @@ describe("sem nenhum plugin, com dez agentes", () => {
     expect(programas()).toEqual(["claude"]);
     expect(liberarProvedor({ v: 1, pastas: {} }, "p1", "codex")).toEqual({ v: 1, pastas: {} });
     expect(orientacoesDoGestor({ equipe: equipeDaPasta({ v: 1, pastas: {} }, "p1"), idDoEpico: "e1" })).not.toMatch(/codex/i);
+    // sem plugin nenhum, a seção do gestor nem existe (é do plugin fluxo): a Config abre na primeira seção
+    const semFluxo = montar(JsmdHerdr, { props: { view: "config", overlay: "o1", secao: "gestor" } });
+    await semFluxo.assentar();
+    expect(texto(semFluxo.render())).not.toContain("Gestor e equipe");
+    // com só o fluxo (nenhum provedor além do Claude), a equipe só oferece o Claude
     for (const secao of ["contas", "gestor"]) {
+      if (secao === "gestor") usarPlugins([fluxo], []);
       const cfg = montar(JsmdHerdr, { props: { view: "config", overlay: "o1", secao } });
       await cfg.assentar();
       const desenho = texto(cfg.render());
@@ -154,6 +166,7 @@ describe("sem nenhum plugin, com dez agentes", () => {
   });
 
   it("2: pasta liberada só para um plugin que saiu: equipe indisponível, o gestor recusa, e liberar o Claude sobre a guardada funciona", async () => {
+    usarPlugins([fluxo], []); // o gestor é do plugin fluxo; o que saiu é o do codex
     const equipe = { v: 1, pastas: { "p-loja": { provedores: ["codex"], gestor: { programa: "codex", modelo: "gpt-x" }, trabalhadores: [{ programa: "codex" }] } } };
     const ef = equipeDaPasta(equipe, "p-loja");
     expect(ef.gestor).toBeNull();

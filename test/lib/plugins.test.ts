@@ -62,6 +62,81 @@ describe("montarRegistro", () => {
     expect(r.equipe).toEqual([]);
     expect(r.erros.length).toBeGreaterThanOrEqual(6);
   });
+
+  it("sem plugin: devolve config.secoes e entrada.acoes vazios", () => {
+    const r = montarRegistro([]);
+    expect(r.config).toEqual({ secoes: [] });
+    expect(r.entrada).toEqual({ acoes: [] });
+    expect(r.erros).toEqual([]);
+  });
+
+  it("config.secoes: valida campos, ordena por posicao e recusa id inválido, repetido ou do núcleo sem afetar as demais", () => {
+    const render = () => null;
+    const criar = () => ({ ok: true });
+    const soltar = () => {};
+    const r = montarRegistro([
+      {
+        id: "um",
+        config: {
+          secoes: [
+            { id: "segunda", nome: "Segunda", icone: "sliders", dica: "Dica da segunda", posicao: 20, criar, soltar, render },
+            { id: "padrao", nome: "Padrão", icone: "gear", dica: "Sem posição", render },
+            { id: "X Ruim", nome: "Ruim", icone: "gear", dica: "Id inválido", render },
+            { id: "sem-render", nome: "Sem render", icone: "gear", dica: "Falta render" },
+            { id: "sem-dica", nome: "Sem dica", icone: "gear", render },
+            { id: "aparencia", nome: "Fake", icone: "gear", dica: "Colide com o núcleo", render },
+          ],
+        },
+      },
+      {
+        id: "dois",
+        config: {
+          secoes: [
+            { id: "primeira", nome: "Primeira", icone: "folder", dica: "Dica da primeira", posicao: 5, render },
+            { id: "segunda", nome: "Repetida", icone: "folder", dica: "Id repetido", render },
+          ],
+        },
+      },
+    ]);
+    expect(r.config.secoes.map((s: any) => s.id)).toEqual(["primeira", "segunda", "padrao"]);
+    expect(r.config.secoes[1]).toEqual({
+      id: "segunda", nome: "Segunda", icone: "sliders", dica: "Dica da segunda", posicao: 20,
+      criar, soltar, render, plugin: "um",
+    });
+    expect(r.config.secoes[2]).toEqual({
+      id: "padrao", nome: "Padrão", icone: "gear", dica: "Sem posição", posicao: 1000,
+      criar: null, soltar: null, render, plugin: "um",
+    });
+    expect(r.erros).toHaveLength(5);
+    expect(r.erros.some((e: string) => /aparencia.*núcleo/.test(e))).toBe(true);
+    expect(r.erros.some((e: string) => /segunda.*repetida/.test(e))).toBe(true);
+
+    const custom = montarRegistro(
+      [{ id: "p", config: { secoes: [{ id: "reservada", nome: "R", icone: "gear", dica: "D", render }] } }],
+      { secoesDoNucleo: ["reservada"] },
+    );
+    expect(custom.config.secoes).toEqual([]);
+    expect(custom.erros).toHaveLength(1);
+    expect(custom.erros[0]).toMatch(/núcleo/);
+  });
+
+  it("entrada.acoes: guarda { plugin, f } na ordem dos plugins e registra erro para entradas inválidas", () => {
+    const f1 = () => null;
+    const f2 = () => null;
+    const f3 = () => null;
+    const r = montarRegistro([
+      { id: "a", entrada: { acoes: [f1, "nao-funcao", f2] } },
+      { id: "b", entrada: { acoes: [f3] } },
+      { id: "c", entrada: { acoes: "nao-lista" } },
+      { id: "d", entrada: 42 },
+    ]);
+    expect(r.entrada.acoes).toEqual([
+      { plugin: "a", f: f1 },
+      { plugin: "a", f: f2 },
+      { plugin: "b", f: f3 },
+    ]);
+    expect(r.erros).toHaveLength(3);
+  });
 });
 
 describe("gerarIndice", () => {
@@ -82,10 +157,10 @@ describe("os plugins do repositório", () => {
   const doRepositorio = [...TODOS, pets];
 
   it("o catálogo inclui pets, que os testes da barra ligam só quando pedem", () => {
-    expect(pastas).toEqual(["agy", "codex", "cursor", "deepseek", "esperas", "fireworks", "grok", "kiro", "pets", "portas"]);
+    expect(pastas).toEqual(["agy", "codex", "cursor", "deepseek", "esperas", "fireworks", "fluxo", "grok", "kiro", "pets", "portas"]);
     expect(doRepositorio.map((p) => p.id).sort()).toEqual(pastas);
     expect(TODOS.map((p) => p.id)).not.toContain("pets");
-    expect([...IDS_DOS_PLUGINS_NOSSOS].sort()).toEqual(pastas.filter((p) => p !== "esperas" && p !== "portas" && p !== "pets"));
+    expect([...IDS_DOS_PLUGINS_NOSSOS].sort()).toEqual(pastas.filter((p) => !["esperas", "fluxo", "portas", "pets"].includes(p)));
   });
 
   it.each(pastas)("%s: o plugin.json diz o mesmo que o plugin.js", (id) => {
@@ -108,6 +183,9 @@ describe("os plugins do repositório", () => {
         const texto = readFileSync(join(PASTA, id, f), "utf8");
         if (comTela && f === "vista.js") continue; // a exceção do AGENTS.md: a vista do plugin importa como qualquer vista
         if (id === "pets" && ["carta.js", "colecao-vista.js"].includes(f)) continue; // os dois overlays do plugin
+        // o fluxo tem mais de uma tela (Épicos, a seção da Config, a promoção da Entrada) e as pontes com a plataforma;
+        // o plugin.js e os módulos puros (epico, equipe, gestor, orientacoes, rotulos-do-epico) seguem proibidos
+        if (id === "fluxo" && ["pecas-epicos.js", "config-gestor.js", "entrada-acoes.js", "gestor-do-mod.js", "tickets-do-mod.js"].includes(f)) continue;
         expect(texto, `${id}/${f}`).not.toMatch(/from "(herdr|gpui-kit|gpui-base)"/);
       }
     }

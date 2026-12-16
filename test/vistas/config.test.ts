@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leitorDasContas } from "../../mod/jsmd-herdr/lib/contas-do-mod.js";
+import { usarPlugins } from "../../mod/jsmd-herdr/lib/registro.js";
 import JsmdHerdr from "../../mod/jsmd-herdr/main.js";
-import { SECOES } from "../../mod/jsmd-herdr/vistas/config.js";
+import { SECOES, todasAsSecoes } from "../../mod/jsmd-herdr/vistas/config.js";
+import { SECOES_DO_NUCLEO } from "../../mod/jsmd-herdr/lib/plugins.js";
 import { resumoDasRegras } from "../../mod/jsmd-herdr/vistas/pecas-config.js";
+import { botaoDeTexto } from "../../mod/jsmd-herdr/vistas/ui.js";
 import { SECAO } from "../../mod/jsmd-herdr/lib/teclas.js";
-import { Elemento, achar, clicar, estilo, texto } from "../calco/gpui-kit.js";
+import { Elemento, achar, clicar, div, estilo, texto, todos } from "../calco/gpui-kit.js";
 import { contagem, definirChecando, definirJanela, definirLayout, fx, zerar } from "../calco/herdr.js";
 import { montar } from "../calco/montar.ts";
+import { TODOS } from "../plugins.ts";
 import { espaco } from "./cena.ts";
 
 const KEYS = "/casa/.config/herdr-app/keys.json";
@@ -47,10 +51,18 @@ describe("config: abertura", () => {
     expect(contagem("readTextFile") + contagem("writeTextFile") + contagem("setShared") + contagem("exec")).toBe(0);
   });
 
-  it.each(SECOES.map((s) => s.id))("props().secao = %s abre nela", (id) => {
+  // as do núcleo e as dos plugins ligados nos testes (a "Gestor e equipe" é do plugin fluxo)
+  it.each(todasAsSecoes().map((s: any) => s.id))("props().secao = %s abre nela", (id) => {
     const m = abrir(id);
     expect(seccao(m)).toBe(id);
-    expect(texto(m.render())).toContain(`jsmd-herdr: ${SECOES.find((s) => s.id === id)!.nome}`);
+    expect(texto(m.render())).toContain(`jsmd-herdr: ${todasAsSecoes().find((s: any) => s.id === id)!.nome}`);
+  });
+
+  it("a seção Gestor e equipe é do plugin fluxo, na posição de antes (entre Agentes e Agentes próprios)", () => {
+    expect(SECOES.map((s) => s.id)).not.toContain("gestor");
+    const ids = todasAsSecoes().map((s: any) => s.id);
+    expect(ids.slice(ids.indexOf("contas"), ids.indexOf("contas") + 3)).toEqual(["contas", "gestor", "proprios"]);
+    expect(todasAsSecoes().find((s: any) => s.id === "gestor")).toMatchObject({ plugin: "fluxo", nome: "Gestor e equipe" });
   });
 
   it("seção que não existe cai na primeira", () => {
@@ -201,6 +213,50 @@ describe("config: Painel", () => {
     expect(texto(achar(a, "janela-arquivos"))).toContain("à mostra");
     expect(texto(achar(a, "painel-escondido"))).toContain("agora");
     expect(contagem("setShared")).toBe(0);
+  });
+});
+
+describe("config: Painel, janelas que aparecem", () => {
+  const CH = "jsmd-herdr.ordemJanelas";
+  const layoutCom = (janela: string) => definirLayout({ id: "root", children: [
+    { id: "painel", children: [{ id: "janelas", type: "stack", active: janela, children: ["git", "branches", "worktrees", "arquivos", "contas", "portas", "entrada", "epicos"].map((id) => ({ id })) }] },
+  ] });
+
+  it("cada janela tem um liga/desliga; Arquivos e Git ficam travados, com dica dizendo por quê", () => {
+    layoutCom("git");
+    const m = abrir("painel");
+    const a = m.render();
+    for (const id of ["arquivos", "git"]) {
+      expect(estilo(achar(a, `liga-${id}`), "tooltip")).toMatch(/sempre aparece/);
+      clicar(a, `liga-${id}`, m.cx);
+    }
+    expect(fx.chamadas.setShared).toEqual([]);
+    expect(texto(achar(a, "liga-portas"))).toContain("ligada");
+    expect(estilo(achar(a, "liga-portas"), "tooltip")).toBe("Desligar a janela Portas: some da faixa e da lista do painel");
+  });
+
+  it("desligar grava, preserva a ordem, some da lista de escolha e ligar volta", () => {
+    fx.compartilhado[CH] = { v: 1, ordem: ["git", "arquivos"] };
+    layoutCom("git");
+    const m = abrir("painel");
+    clicar(m.render(), "liga-portas", m.cx);
+    expect(fx.compartilhado[CH]).toEqual({ v: 1, ordem: ["git", "arquivos"], desligadas: ["portas"] });
+    let a = m.render();
+    expect(texto(achar(a, "liga-portas"))).toContain("desligada");
+    expect(estilo(achar(a, "liga-portas"), "tooltip")).toBe("Ligar a janela Portas: volta à faixa e à lista do painel");
+    expect(() => achar(a, "janela-portas")).toThrow();
+    clicar(a, "liga-portas", m.cx);
+    expect(fx.compartilhado[CH]).toEqual({ v: 1, ordem: ["git", "arquivos"] });
+    expect(achar(m.render(), "janela-portas")).toBeDefined();
+  });
+
+  it("desligar a janela à mostra passa o painel para Arquivos; desligar outra não mexe no painel", () => {
+    layoutCom("portas");
+    const m = abrir("painel");
+    clicar(m.render(), "liga-contas", m.cx);
+    expect(fx.chamadas.run).toEqual([]);
+    clicar(m.render(), "liga-portas", m.cx);
+    expect(fx.chamadas.run).toEqual([{ nome: "layout.select", args: { stack: "janelas", child: "arquivos" } }]);
   });
 });
 
@@ -388,7 +444,7 @@ describe("config: todo clicável tem dica", () => {
     return achados;
   };
 
-  it.each(SECOES.map((s) => s.id))("seção %s", async (id) => {
+  it.each(todasAsSecoes().map((s: any) => s.id))("seção %s", async (id) => {
     fx.espacos = [espaco("s1", "um")];
     fx.compartilhado[PASTAS] = { v: 1, atribuicoes: {}, migrados: [], pastas: [pasta("p-aaaa", "Alfa"), pasta("p-bbbb", "Beta")] };
     const m = abrir(id);
@@ -432,6 +488,22 @@ describe("config: Contas", () => {
     expect(texto(m.render())).toContain("jsmd-herdr: Agentes");
     await m.avancar(10 * 60_000);
     expect({ exec: contagem("exec"), ler: contagem("readTextFile") }).toEqual(antes);
+  });
+
+  it("avisos de limite: 80, 90 e 95 ligados por padrão; desligar o 90 grava na hora e religar volta ao padrão", () => {
+    const m = abrir("contas");
+    let a = m.render();
+    for (const n of [80, 90, 95]) {
+      expect(estilo(achar(a, `aviso-limiar-${n}`), "tooltip")).toBe(`Avisar quando uma janela passar de ${n}%`);
+      expect(estilo(achar(a, `aviso-limiar-${n}`), "border_color")).toBe(fx.tema.accent); // marcado
+    }
+    expect(texto(a)).toContain("Avisos de limite");
+    clicar(a, "aviso-limiar-90", m.cx);
+    expect(cfg().avisos).toEqual({ desligados: [90] });
+    a = m.render();
+    expect(estilo(achar(a, "aviso-limiar-90"), "border_color")).toBe(fx.tema.border);
+    clicar(a, "aviso-limiar-90", m.cx);
+    expect(cfg()).not.toHaveProperty("avisos");
   });
 
   it("lista na ordem (com a DeepSeek); subir, descer, esconder e mostrar gravam na hora", () => {
@@ -593,5 +665,115 @@ describe("config: Contas", () => {
     expect(semDica(m.render())).toEqual([]);
     clicar(m.render(), "prov-sel-claude", m.cx);
     expect(semDica(m.render())).toEqual([]);
+  });
+});
+
+describe("config: seções de plugin (config.secoes)", () => {
+  it("SECOES_DO_NUCLEO do contrato é a lista de ids de SECOES (um plugin nunca toma uma seção do núcleo)", () => {
+    expect([...SECOES_DO_NUCLEO]).toEqual(SECOES.map((s) => s.id));
+  });
+
+  afterEach(() => { usarPlugins(TODOS); });
+
+  it("seção de plugin aparece na navegação com ícone, nome e dica; criar roda uma vez ao entrar, render recebe estado e irPara, e soltar roda no close()", async () => {
+    const estadoCriado = { contador: 42 };
+    const criar = vi.fn(() => estadoCriado);
+    const soltar = vi.fn();
+    const render = vi.fn((t: any, estado: any, _cx: any, ctx: any) =>
+      (div() as any).id("corpo-sonda").child(botaoDeTexto(t, {
+        id: "sonda-ir-pastas", rotulo: `Valor ${estado?.contador}`, dica: "Ir para Pastas",
+        aoClicar: (_e: any, c: any) => ctx.irPara("pastas", c),
+      })));
+    usarPlugins([...TODOS, {
+      id: "sonda",
+      config: { secoes: [{ id: "minha-secao", nome: "Minha seção", icone: "sliders", dica: "Dica da sonda", criar, soltar, render }] },
+    }]);
+
+    const m = abrir();
+    expect(criar).not.toHaveBeenCalled();
+    let a = m.render();
+    const item = achar(a, "secao-minha-secao");
+    expect(texto(item)).toContain("Minha seção");
+    expect(item.filhos.some((f: any) => f instanceof Elemento && f.tipo === "svg")).toBe(true);
+    expect(estilo(item, "tooltip")).toBe("Dica da sonda (Minha seção)");
+
+    clicar(a, "secao-minha-secao", m.cx);
+    expect(criar).toHaveBeenCalledTimes(1);
+    a = m.render();
+    expect(texto(a)).toContain("jsmd-herdr: Minha seção");
+    expect(texto(achar(a, "corpo-sonda"))).toContain("Valor 42");
+    // re-render e sair/voltar não chamam criar de novo
+    m.render();
+    clicar(a, "secao-aparencia", m.cx);
+    clicar(m.render(), "secao-minha-secao", m.cx);
+    expect(criar).toHaveBeenCalledTimes(1);
+
+    clicar(m.render(), "sonda-ir-pastas", m.cx);
+    expect(seccao(m)).toBe("pastas");
+    expect(texto(m.render())).toContain("Nova pasta");
+
+    await m.fechar();
+    expect(soltar).toHaveBeenCalledTimes(1);
+    expect(soltar).toHaveBeenCalledWith(estadoCriado);
+  });
+
+  it("props().secao abre direto na seção de plugin; durante checking() não chama criar nem soltar", async () => {
+    const criar = vi.fn(() => ({ aberto: true }));
+    const soltar = vi.fn();
+    const render = vi.fn((_t: any, estado: any) => (div() as any).id("direta-corpo").child(estado ? "com estado" : "sem estado"));
+    usarPlugins([...TODOS, {
+      id: "sonda",
+      config: { secoes: [{ id: "direta", nome: "Direta", icone: "gear", dica: "Abertura direta", criar, soltar, render }] },
+    }]);
+
+    const m = abrir("direta");
+    expect(seccao(m)).toBe("direta");
+    expect(criar).toHaveBeenCalledTimes(1);
+    const a = m.render();
+    expect(texto(a)).toContain("jsmd-herdr: Direta");
+    expect(texto(achar(a, "direta-corpo"))).toBe("com estado");
+    await m.fechar();
+    expect(soltar).toHaveBeenCalledTimes(1);
+
+    criar.mockClear();
+    soltar.mockClear();
+    render.mockClear();
+    definirChecando(true);
+    const checagem = abrir("direta");
+    expect(seccao(checagem)).toBe("direta");
+    expect(criar).not.toHaveBeenCalled();
+    expect(texto(achar(checagem.render(), "direta-corpo"))).toBe("sem estado");
+    expect(criar).not.toHaveBeenCalled();
+    expect(render.mock.calls[0][1]).toBeNull();
+    await checagem.fechar();
+    expect(soltar).not.toHaveBeenCalled();
+  });
+
+  it("exceção no render da seção de plugin vira nota de erro sem derrubar o diálogo", () => {
+    usarPlugins([...TODOS, {
+      id: "quebrado",
+      config: { secoes: [{ id: "ruim", nome: "Ruim", icone: "gear", dica: "Seção com erro", render: () => { throw new Error("explodiu no render"); } }] },
+    }]);
+
+    const m = abrir("ruim");
+    const a = m.render();
+    expect(texto(achar(a, "erro-secao-ruim"))).toContain("explodiu no render");
+    clicar(a, "secao-aparencia", m.cx);
+    expect(seccao(m)).toBe("aparencia");
+    clicar(a, "close", m.cx);
+    expect(fx.fechados).toEqual(["o1"]);
+  });
+
+  it("com usarPlugins([]), nenhuma seção de plugin aparece e nada a mais é lido, gravado ou agendado", async () => {
+    usarPlugins([]);
+    const m = abrir();
+    const a = m.render();
+    const idsNav = todos(a).map((e: any) => e.elId).filter((id: any) => typeof id === "string" && id.startsWith("secao-"));
+    expect(idsNav).toEqual(SECOES.map((s) => `secao-${s.id}`));
+    expect(idsNav).not.toContain("secao-gestor"); // sem o plugin fluxo, nem a seção do gestor
+    await m.avancar(10 * 60_000);
+    expect(contagem("readTextFile") + contagem("writeTextFile") + contagem("setShared") + contagem("exec") + contagem("watchFolder")).toBe(0);
+    expect(m.cx.timers).toEqual([]);
+    await m.fechar();
   });
 });
