@@ -273,7 +273,7 @@ export function areaNotificacoes(t, { elementos, contagens, maxH, divisa = null 
 }
 
 /** O escopo ([Todas as pastas ▸], que ocupa a largura; "Mostrando" fica na dica) e o `+` à direita (Criar: pasta ou espaço). */
-export function seletorDeEscopo(t, { nome, cor, aberto, aoClicar, aoCriar }) {
+export function seletorDeEscopo(t, { nome, cor, aberto, filtro, aoFiltrar, aoEscolherFiltro, aoClicar, aoCriar }) {
   return h_flex().flex_none().h(28).px(8).gap(6).items_center()
     .child(h_flex().id("escolher-escopo").h(24).flex_1().min_w(0).px(8).gap(6).items_center().rounded(6).text_size(12.5)
       .bg(aberto ? t.selected : t.raised).border(1).border_color(aberto ? t.accent : t.border).text_color(t.foreground).cursor_pointer()
@@ -284,6 +284,12 @@ export function seletorDeEscopo(t, { nome, cor, aberto, aoClicar, aoCriar }) {
       .when(Boolean(cor), (el) => el.child(blocoDePasta(t, cor, 14)))
       .child(div().flex_1().min_w(0).truncate().child(nome))
       .child(svg(icone(aberto ? "chevron-down" : "chevron-right")).size(11).flex_none().text_color(t.dim)))
+    .child(h_flex().id("filtro-sessoes").size(22).flex_none().items_center().justify_center().rounded(6)
+      .cursor_pointer().hover((s) => s.bg(t.hover)).text_color(filtro ? t.accent : t.muted)
+      .when(Boolean(filtro), (el) => el.bg(t.selected))
+      .tooltip(`Sessões: ${filtro ?? "Todas"} · Alternar (Ctrl+Alt+F) · Botão direito para escolher`)
+      .on_mouse_down("left", segurar).on_mouse_down("right", aoEscolherFiltro).on_click(aoFiltrar)
+      .child(svg(icone("filtro")).size(15)))
     .child(botao(t, { id: "criar", icone: "plus", dica: "Criar: nova pasta ou novo espaço", tamanho: 22, aoClicar: aoCriar }));
 }
 

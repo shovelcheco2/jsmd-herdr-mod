@@ -42,6 +42,8 @@ avisar de limite, lido a cada 5 min enquanto algum limiar está ligado.
 
 ## Usar
 
+Na barra lateral, clique no funil ao lado do seletor de pastas para mostrar apenas sessões abertas. O botão direito permite escolher **Todas**, **Abertas** ou **Trabalhando**. O filtro lembra a última escolha e mantém a organização das pastas. Com as teclas do mod instaladas, use `Ctrl+Alt+F` para alternar.
+
 Precisa de Node 24 ou mais novo e do herdr-app 0.1.21. As versões da plataforma com que tudo foi provado estão em
 [`versoes.env`](versoes.env).
 

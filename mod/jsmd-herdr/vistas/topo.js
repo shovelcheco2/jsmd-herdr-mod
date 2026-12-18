@@ -1,3 +1,4 @@
+import { alternarFiltro } from "../lib/filtro.js";
 // Barra de topo (44 px): barra lateral (e, só com ela escondida, voltar e avançar, que moram no cabeçalho dela), o lugar
 // onde você está (pasta, espaço), as abas do espaço em pílulas, nova aba, as ferramentas ("esperando em outras pastas",
 // os adicionais, um separador, visão geral, plugins e mostrar/esconder o painel) e os botões da janela. Toda coisa
@@ -200,6 +201,7 @@ export class Topo {
         return;
       }
       case "escopo-seguinte": return irParaEscopo(proximoEscopo(c.estado, c.escopo));
+      case "filtro": return alternarFiltro();
       case "todas": return irParaEscopo(null);
       case "geral": return alternarGeral();
       case "novo-espaco": return novoEspaco();

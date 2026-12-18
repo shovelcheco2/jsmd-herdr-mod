@@ -857,3 +857,40 @@ describe("barra: a engrenagem das configurações (usuário, 2026-12-06)", () =>
     expect(fx.overlays.at(-1).props.view).toBe("config");
   });
 });
+
+describe("filtro lateral", () => {
+  it("mantém sessões ociosas em Abertas e lembra o último filtro ao remontar", () => {
+    cenaDePastas();
+    fx.agentes = [agente("a1", "s1", { status: "working" }), agente("a2", "s2")];
+    const m = montada();
+    const alternar = () => clicar(m.render(), "filtro-sessoes", m.cx);
+    alternar();
+    expect(ids(m.render(), "espaco-")).toEqual(["espaco-s1", "espaco-s2"]);
+    expect(ids(m.render(), "grupo-")).toEqual(["grupo-p-web"]);
+    clicarDireito(m.render(), "filtro-sessoes", m.cx);
+    clicar(m.render(), "filtro-trabalhando", m.cx);
+    expect(ids(m.render(), "espaco-")).toEqual(["espaco-s1"]);
+    alternar();
+    expect(ids(m.render(), "espaco-")).toHaveLength(5);
+    alternar();
+    expect(ids(montada().render(), "espaco-")).toEqual(["espaco-s1"]);
+    fx.agentes = [];
+    expect(texto(m.render())).toContain("Nenhuma sessão trabalhando");
+  });
+});
+
+it("expande pastas filtradas sem gravar mudanças na organização", () => {
+  cenaDePastas();
+  fx.agentes = [agente("a1", "s1")];
+  const m = montada();
+  clicar(m.render(), "pasta-p-web", m.cx);
+  const antes = structuredClone(pastasAgora());
+  clicar(m.render(), "filtro-sessoes", m.cx);
+  expect(ids(m.render(), "espaco-")).toEqual(["espaco-s1"]);
+  clicar(m.render(), "dobrar-espaco-s1", m.cx);
+  clicar(m.render(), "pasta-p-web", m.cx);
+  expect(ids(m.render(), "espaco-")).toEqual([]);
+  clicar(m.render(), "filtro-sessoes", m.cx);
+  expect(ids(m.render(), "espaco-")).not.toContain("espaco-s1");
+  expect(pastasAgora()).toEqual(antes);
+});

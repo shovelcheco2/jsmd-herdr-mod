@@ -13,6 +13,7 @@ describe("TECLAS", () => {
     expect(TECLAS["alt-down"]).toBe("jsmd-herdr.topo.agente-seguinte");
     expect(TECLAS["ctrl-space"]).toBe("jsmd-herdr.topo.precisa");
     expect(TECLAS["ctrl-alt-s"]).toBe("jsmd-herdr.topo.escopo-seguinte");
+    expect(TECLAS["ctrl-alt-f"]).toBe("jsmd-herdr.topo.filtro");
     expect(TECLAS["ctrl-alt-a"]).toBe("jsmd-herdr.topo.todas");
     expect(TECLAS["ctrl-alt-g"]).toBe("jsmd-herdr.topo.geral");
     expect(TECLAS["ctrl-shift-n"]).toBe("jsmd-herdr.topo.novo-espaco");
@@ -23,7 +24,7 @@ describe("TECLAS", () => {
     expect(TECLAS["alt-right"]).toBe("jsmd-herdr.topo.avancar");
     expect(TECLAS["ctrl-tab"]).toBe("jsmd-herdr.topo.trocar:1");
     expect(TECLAS["ctrl-shift-tab"]).toBe("jsmd-herdr.topo.trocar:-1");
-    expect(Object.keys(TECLAS)).toHaveLength(9 + 15 + 6 + 1);
+    expect(Object.keys(TECLAS)).toHaveLength(9 + 15 + 6 + 2);
     // as de Portas e Épicos vêm com o plugin (o instalador junta no keys.json, MP-b): sem ele, nenhuma tecla
     expect((TECLAS as Record<string, string>)["ctrl-alt-6"]).toBeUndefined();
     expect((TECLAS as Record<string, string>)["ctrl-alt-8"]).toBeUndefined();
@@ -49,7 +50,7 @@ describe("TECLAS", () => {
   it("ACOES lista as ações sem repetir nem argumento", () => {
     expect([...ACOES].sort()).toEqual([
       "agente-anterior", "capturar", "agente-seguinte", "config", "escopo-seguinte", "espaco", "espaco-anterior",
-      "espaco-seguinte", "geral", "janela", "novo-espaco", "painel", "precisa", "todas", "avancar", "trocar", "voltar", "nova-pasta",
+      "espaco-seguinte", "filtro", "geral", "janela", "novo-espaco", "painel", "precisa", "todas", "avancar", "trocar", "voltar", "nova-pasta",
     ].sort());
   });
 });

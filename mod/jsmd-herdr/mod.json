@@ -27,6 +27,12 @@
       "words": "all folders todas pastas escopo tudo"
     },
     {
+      "title": "jsmd-herdr: alternar filtro de sessões",
+      "group": "jsmd-herdr",
+      "command": "jsmd-herdr.topo.filtro",
+      "words": "filter sessões abertas trabalhando barra lateral"
+    },
+    {
       "title": "jsmd-herdr: próxima pasta (escopo)",
       "group": "jsmd-herdr",
       "command": "jsmd-herdr.topo.escopo-seguinte",

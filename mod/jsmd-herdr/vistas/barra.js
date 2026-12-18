@@ -1,3 +1,4 @@
+import { alternarFiltro, escolherFiltro, filtroAtual, modos } from "../lib/filtro.js";
 // Barra lateral, de cima para baixo: cabeçalho (o logo jsmd, voltar e avançar, o que os plugins põem ali, como o dos
 // pets, e a engrenagem das configurações), o escopo ("Mostrando: …" com o `+` que cria pasta ou espaço, e a lista das pastas), as pastas com os espaços,
 // os agentes de cada espaço e os worktrees sob o principal, a faixa "Tirar da pasta" durante o arrasto, as sugestões de repositório (tudo isso rola) e, fixa embaixo,
@@ -82,6 +83,8 @@ export class Barra {
     this.relogio = criarPeriodico({ intervaloMs: 60_000, ler: async () => Date.now() });
     this.relogio.armar(cx);
     if (vigiaDeLimites) armarVigiaDosLimites(cx, this);
+    this.menuFiltro = false;
+    this.recolhidos = new Set();
     this.arrasto = null; // { tipo: "espaco" | "pasta", id, alvo, movendo }
     this.sobre = null; // o endereço do agente com o ponteiro em cima (mostra o ×)
     this.sobreFilho = null; // o endereço do chat filho com o ponteiro em cima (mostra promover e ×)
@@ -353,9 +356,30 @@ export class Barra {
       this.escolhendo = false;
       irParaEscopo(id);
     };
+    const { modo } = filtroAtual();
+    const filtrando = modo !== "todas";
+    const recolher = (evento, id, fechado, gravar) => {
+      if (!filtrando) return gravar();
+      if (fechado) this.recolhidos.add(id);
+      else this.recolhidos.delete(id);
+      evento.notify();
+    };
+    const fechado = (chave) => filtrando ? this.recolhidos.has(chave) : espacoEstaDobrado(c.estado, chave);
     const seletor = seletorDeEscopo(t, {
+      filtro: filtrando ? modos[modo] : null,
+      aoFiltrar: () => {
+        this.menuFiltro = false;
+        alternarFiltro();
+      },
+      aoEscolherFiltro: (_e, k) => {
+        k.stop_propagation();
+        this.escolhendo = false;
+        this.menuFiltro = !this.menuFiltro;
+        k.notify();
+      },
       nome: pastaDoEscopo ? pastaDoEscopo.nome : "Todas as pastas", cor: corDe(pastaDoEscopo), aberto: this.escolhendo,
       aoClicar: (_e, k) => {
+        this.menuFiltro = false;
         this.escolhendo = !this.escolhendo;
         k.notify();
       },
@@ -371,9 +395,16 @@ export class Barra {
 
     // --- 4 a 6. pastas, espaços, agentes e worktrees ---
     const abasGuardadasDe = (s) => new Set((s?.tabs ?? []).filter((tab) => tab.settled).map((tab) => tab.id));
+    if (modo === "trabalhando") {
+      for (const [pai, filhos] of filhosPorPai) {
+        filhosPorPai.set(pai, filhos.filter(({ term }) =>
+          estadoDoFilho(term, agentePorEndereco.get(term.address), itemDe.get(term.address), estadoNosso) === "working"));
+      }
+    }
     const agentesDe = (idEspaco, s = porId.get(idEspaco)) => {
       const ocultas = s ? abasGuardadasDe(s) : new Set();
-      return agentesOrdenados.filter((a) => a.space === idEspaco && !ocultas.has(a.tab));
+      return agentesOrdenados.filter((a) => a.space === idEspaco && !ocultas.has(a.tab)
+        && (modo !== "trabalhando" || estadoNosso(itemDe.get(a.address), a) === "working" || filhosPorPai.get(a.address)?.length));
     };
     const repoDe = (s) => {
       const r = c.info.get(s.id)?.repo;
@@ -521,7 +552,7 @@ export class Barra {
       // guardadas e arquivadas também somem com o espaço recolhido
       const podeDobrar = agsOcultos > 0 || worktrees.length > 0 || (s.tabs ?? []).some((tab) => tab.settled)
         || Boolean(chave && (c.arquivadas.porEspaco[chave] ?? []).length);
-      const dobrado = podeDobrar && chave && espacoEstaDobrado(c.estado, chave);
+      const dobrado = podeDobrar && chave && fechado(chave);
       const itensEsp = filaNoEspaco(s.id, wtIds);
       const estadosFilhosEsp = ags.flatMap((ag) => (filhosPorPai.get(ag.address) ?? []).map(({ term }) => {
         const agF = agentePorEndereco.get(term.address);
@@ -551,7 +582,7 @@ export class Barra {
         mostrarMais: !this.arrasto?.movendo && (s.active || this.sobreEspaco === s.id),
         aoMais: (_e, k) => {
           k?.stop_propagation?.();
-          if (dobrado && chave) mudarPastas((e) => dobrarEspaco(e, chave, false));
+          if (dobrado && chave) recolher(k, chave, false, () => mudarPastas((e) => dobrarEspaco(e, chave, false)));
           abrirMenuNovo({ id: s.id, folder: s.folder, machine: s.machine ?? null });
         },
         aoPassar: (dentro, k) => {
@@ -570,7 +601,7 @@ export class Barra {
         dicaDobrar,
         aoDobrar: podeDobrar ? (_e, k) => {
           k.stop_propagation();
-          if (chave) mudarPastas((e) => dobrarEspaco(e, chave, !dobrado));
+          if (chave) recolher(k, chave, !dobrado, () => mudarPastas((e) => dobrarEspaco(e, chave, !dobrado)));
         } : null,
       });
     };
@@ -581,20 +612,25 @@ export class Barra {
     const temForaGuardado = (c.estado.guardados ?? []).some((gd) => gd.pastaId == null || !idsDePasta.has(gd.pastaId));
     const gruposComGuardados = temForaGuardado && !c.grupos.some((g) => !g.pasta) ? [...c.grupos, { pasta: null, espacos: [] }] : c.grupos;
     const visiveis = gruposComGuardados.filter((g) => (c.escopo == null ? true : g.pasta?.id === c.escopo));
-    const blocos = visiveis.map((g) => {
-      const p = g.pasta;
+    const blocos = visiveis.flatMap((g) => {
+      const arvore = arvoreDoGrupo(g.espacos, repoDe);
+      const ramos = filtrando ? arvore.map(({ espaco, worktrees }) => ({
+        espaco, worktrees: worktrees.filter((w) => agentesDe(w.id).length),
+      })).filter(({ espaco, worktrees }) => agentesDe(espaco.id).length || worktrees.length) : arvore;
+      if (filtrando && !ramos.length) return [];
+      const p = filtrando && g.pasta ? { ...g.pasta, dobrada: this.recolhidos.has("pasta:" + g.pasta.id) } : g.pasta;
       const chaveAlvo = p ? `pasta:${p.id}` : "fora";
       const k = p ? p.id : "*";
       const urgente = p?.dobrada ? maisUrgente(g.espacos.flatMap((s) => agentesDe(s.id).map((a) => estadoNosso(itemDe.get(a.address), a)))) : null;
       const cab = cabecalhoDaPasta(t, {
-        p, cor: corDe(p), n: g.espacos.length, urgente,
+        p, cor: corDe(p), n: filtrando ? ramos.reduce((n, r) => n + 1 + r.worktrees.length, 0) : g.espacos.length, urgente,
         espera: espera.porPasta[k] ?? 0, esperaCor: espera.soPronto[k] ? t.done : null,
         realce: realceDe(chaveAlvo, "pasta", p?.id ?? null, p ? p.id : null),
         ev: eventos(chaveAlvo, { arrastavel: Boolean(p) }),
         acoes: p ? {
           dobrar: (_e, kx) => {
             kx.stop_propagation();
-            mudarPastas((e) => dobrarPasta(e, p.id, !p.dobrada));
+            recolher(kx, chaveAlvo, !p.dobrada, () => mudarPastas((e) => dobrarPasta(e, p.id, !p.dobrada)));
           },
           mais: (_e, kx) => {
             kx.stop_propagation();
@@ -610,7 +646,7 @@ export class Barra {
       const pastaId = p?.id ?? null;
       const chavesVivas = new Set(g.espacos.map((s) => c.info.get(s.id)?.chave).filter(Boolean));
       const pastaDoGuardado = (gd) => (gd.pastaId != null && idsDePasta.has(gd.pastaId) ? gd.pastaId : null);
-      const guardadosOrfaos = (c.estado.guardados ?? []).filter((gd) => pastaDoGuardado(gd) === pastaId && !chavesVivas.has(gd.chave));
+      const guardadosOrfaos = filtrando ? [] : (c.estado.guardados ?? []).filter((gd) => pastaDoGuardado(gd) === pastaId && !chavesVivas.has(gd.chave));
       const linhaGuardado = (gd) => {
         const prefixo = p ? `${p.nome} · ` : "";
         const pastaTxt = gd.pasta || "~";
@@ -637,19 +673,19 @@ export class Barra {
           },
         });
       };
-      const linhasVivas = p?.dobrada ? [] : arvoreDoGrupo(g.espacos, repoDe).flatMap(({ espaco: s, worktrees }) => {
+      const linhasVivas = p?.dobrada ? [] : ramos.flatMap(({ espaco: s, worktrees }) => {
         const chave = c.info.get(s.id)?.chave;
-        const dobrado = chave && espacoEstaDobrado(c.estado, chave);
+        const dobrado = chave && fechado(chave);
         // o espaço vivo tem sempre a linha de sempre; "vazio" é só o que o herdr fechou e o mod guardou
         const linha = linhaDe(s, p, recuo, null, { worktrees });
-        const subs = this.subsecoes(t, c, s, recuo, chave, Boolean(dobrado), agora, itemDe);
+        const subs = filtrando ? [] : this.subsecoes(t, c, s, recuo, chave, Boolean(dobrado), agora, itemDe);
         if (dobrado) return [linha, ...subs];
         return [
           linha,
           ...linhasDeAgentes(s, recuo + RECUO_AGENTE),
           ...worktrees.flatMap((w, i) => {
             const chW = c.info.get(w.id)?.chave;
-            const dobW = chW && espacoEstaDobrado(c.estado, chW);
+            const dobW = chW && fechado(chW);
             const l = linhaDe(w, p, recuo + RECUO_RAMO, i === worktrees.length - 1 ? "└─" : "├─");
             if (dobW) return [l];
             return [l, ...linhasDeAgentes(w, recuo + RECUO_RAMO + RECUO_AGENTE)];
@@ -743,11 +779,22 @@ export class Barra {
         })
         .child(v_flex().flex_none().gap(2)
           .child(seletor)
+          .when(this.menuFiltro, (el) => el.child(v_flex().flex_none().p(4).gap(2).rounded(8).bg(t.raised)
+            .border(1).border_color(t.border).children(Object.entries(modos).map(([id, nome]) => itemDeEscopo(t, {
+              id: `filtro-${id}`, nome, cor: null, atual: id === modo, espera: 0, dica: nome,
+              aoClicar: (_e, k) => {
+                this.menuFiltro = false;
+                escolherFiltro(id);
+                k.notify();
+              },
+            })))))
+          .when(filtrando && !blocos.length, (el) => el.child(div().p(8).text_size(12).text_color(t.dim)
+            .child(modo === "abertas" ? "Nenhuma sessão aberta" : "Nenhuma sessão trabalhando")))
           .when(this.escolhendo, (el) => el.child(v_flex().id("escopos").flex_none().p(4).gap(2).rounded(8).bg(t.raised)
             .border(1).border_color(t.border).children(escopos))))
         .child(v_flex().flex_none().gap(6).children(blocos))
         .when(arrastandoDePasta, (el) => el.child(faixaTirar(t, { alvo: realce?.tipo === "pasta" && realce.pasta === null, ev: evFora })))
-        .when(sugestoes.length > 0, (el) => el.child(v_flex().flex_none().gap(6).children(sugestoes))))
+        .when(!filtrando && sugestoes.length > 0, (el) => el.child(v_flex().flex_none().gap(6).children(sugestoes))))
       // 7. Notificações: área própria embaixo, só com item
       .when(precisa.length > 0, (el) => el.child(areaNotificacoes(t, { elementos: precisa, contagens, maxH, divisa })));
   }

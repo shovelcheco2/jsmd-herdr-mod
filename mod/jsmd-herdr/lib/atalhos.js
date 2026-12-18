@@ -16,6 +16,7 @@ export const SOBRE_DAS_ACOES = {
   trocar: "Abre o seletor de agentes do escopo, do mais recente ao mais antigo (ctrl-tab anda, ctrl-shift-tab volta); soltar o Ctrl, Enter ou o clique vão ao escolhido.",
   precisa: "Vai ao primeiro de \"Precisa de você\" (agente bloqueado, com erro ou que terminou).",
   "escopo-seguinte": "Passa ao próximo escopo: Todas, depois cada pasta.",
+  filtro: "Alterna o filtro de sessões da barra lateral.",
   todas: "Volta o escopo para \"Todas\".",
   geral: "Mostra ou esconde a visão geral de todos os espaços.",
   "novo-espaco": "Abre um espaço novo, na pasta do escopo, sem perguntar nada.",

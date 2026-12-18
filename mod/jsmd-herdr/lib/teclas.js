@@ -24,6 +24,7 @@ export const TECLAS = {
   "ctrl-shift-tab": topo("trocar:-1"),
   "ctrl-space": topo("precisa"),
   "ctrl-alt-s": topo("escopo-seguinte"),
+  "ctrl-alt-f": topo("filtro"),
   "ctrl-alt-a": topo("todas"),
   "ctrl-alt-g": topo("geral"),
   "ctrl-alt-e": topo("capturar"),
