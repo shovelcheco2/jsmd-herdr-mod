@@ -268,9 +268,32 @@ export function resumoParaShared(crachas, lidoEm, agora) {
     lidoEm: lidoEm ?? null,
     itens: crachas.filter((c) => c.visivel).map((c) => {
       const r = resumoDoCracha(c, agora);
-      return { id: c.id, nome: c.nome, uso: r.uso, esgotada: c.esgotada, esperaAte: c.esperaAte, renova: r.renova };
+      const barras = (c.barras ?? []).filter((b) => !b.extra && b.uso !== null).map((b) => ({ rotulo: b.rotulo, uso: b.uso, renova: b.renovaEm ?? null }));
+      return { id: c.id, nome: c.nome, uso: r.uso, esgotada: c.esgotada, esperaAte: c.esperaAte, renova: r.renova, barras };
     }),
   };
+}
+
+/** As etiquetas dos limites no topo, a partir do resumo do `shared`: uma por conta, com o pior uso e o detalhe na dica. */
+export function etiquetasDoTopo(resumo, agora) {
+  const itens = Array.isArray(resumo?.itens) ? resumo.itens : [];
+  const lido = Number.isFinite(resumo?.lidoEm) ? ` · lido às ${horaCurta(resumo.lidoEm)}` : "";
+  return itens.map((i) => {
+    const barras = Array.isArray(i.barras) ? i.barras : [];
+    const detalhe = barras.length
+      ? barras.map((b) => `${b.rotulo} ${b.uso}%${b.renova && b.renova > agora ? ` (renova ${rotuloDaRenovacao(b.renova, agora)})` : ""}`).join(" · ")
+      : i.uso === null ? "sem leitura ainda" : `${i.uso}%`;
+    return {
+      id: i.id,
+      nome: i.nome,
+      uso: i.uso,
+      esgotada: Boolean(i.esgotada),
+      texto: i.uso === null ? "–" : `${i.uso}%`,
+      linhas: barras.slice(0, 2).map((b) => ({ rotulo: b.rotulo, uso: b.uso, texto: `${b.uso}%` })),
+      renova: i.uso !== null && i.uso >= 70 && i.renova && i.renova > agora ? rotuloDaRenovacao(i.renova, agora) : null,
+      dica: `${i.nome}: ${i.esgotada ? "esgotada · " : ""}${detalhe}${lido}. Clique para abrir Agentes.`,
+    };
+  });
 }
 
 /** A cor de cada provedor, uma cor nomeada do tema (cores só do `theme()`): a que o plugin dá, senão uma da paleta. */

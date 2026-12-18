@@ -10,7 +10,7 @@ import { caminhosDe } from "./caminhos.js";
 import { crachasVisiveis } from "./contas/apresentacao.js";
 import { limiaresLigados } from "./contas/config.js";
 import { avaliarLimites, idsQuePodemAvisar, normalizarEstado, textoDoAviso } from "./contas/limites.js";
-import { leitorDasContas, lerConfigDasContas } from "./contas-do-mod.js";
+import { leitorDasContas, lerConfigDasContas, publicarResumoDasContas } from "./contas-do-mod.js";
 import { gravarCriandoPasta } from "./gravar-do-mod.js";
 
 export const INTERVALO_MS = 300_000; // 5 min
@@ -97,6 +97,7 @@ function tique(cx, dono) {
   }
   cx.spawn(async () => {
     await leitorDasContas.pedir(ids);
+    publicarResumoDasContas();
     await avaliarLimitesDoMod();
   });
 }

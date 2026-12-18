@@ -16,7 +16,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, home, readTextFile, shared, theme, window } from "herdr";
-import { alternarNaLinha, barrasDaLinha, crachasVisiveis, dicaDoCracha, horaCurta, idade, idsParaLer, montarCrachas, pilulas, resumoParaShared, textoDaBarra, textoDoSaldo } from "../lib/contas/apresentacao.js";
+import { alternarNaLinha, barrasDaLinha, crachasVisiveis, dicaDoCracha, horaCurta, idade, idsParaLer, pilulas, textoDaBarra, textoDoSaldo } from "../lib/contas/apresentacao.js";
 import { formatarSaldo } from "../lib/contas/chave.js";
 import { definirLinha, normalizarConfig } from "../lib/contas/config.js";
 import { migrar, origemDaMigracao } from "../lib/contas/migracao.js";
@@ -62,7 +62,7 @@ export class Contas {
   async ler() {
     if (leitorDasContas.ocupadoHa() > PRAZO_MS) leitorDasContas.descartar(); // presa (um processo que não volta)
     await leitorDasContas.pedir(idsParaLer(lerConfigDasContas()), () => {
-      this.publicarResumo();
+      publicarResumoDasContas();
       this.despertador.acordar();
     });
     void avaliarLimitesDoMod();
@@ -83,12 +83,6 @@ export class Contas {
     this.p.invalidar(); // é evento: lê já, mesmo com a janela inativa
     this.p.noRender(cx);
     cx.notify();
-  }
-
-  publicarResumo() {
-    const agora = Date.now();
-    const lista = montarCrachas({ config: lerConfigDasContas(), ver: leitorDasContas.ver, agora });
-    publicarResumoDasContas(resumoParaShared(lista, leitorDasContas.ultimaLeitura(), agora));
   }
 
   /** Primeira abertura: traz a configuração do `provedores.json` antigo (só lê a origem). */

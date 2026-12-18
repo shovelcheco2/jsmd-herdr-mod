@@ -10,6 +10,9 @@ import { h_flex } from "gpui-base";
 import { agents, focused, keys, layout, openOverlay, panes, run, setAgentOrder, shared, terminals, theme, window } from "herdr";
 import { blocoDePasta, botao, contador, icone, iconeDoPrograma, marcaDeEstado, monograma, segurar, setasDoHistorico, translucida } from "./ui.js";
 import { barraEscondida } from "./borda.js";
+import { etiquetaDeLimite } from "./pecas-contas.js";
+import { etiquetasDoTopo } from "../lib/contas/apresentacao.js";
+import { CHAVES_DAS_CONTAS } from "../lib/contas-do-mod.js";
 import { abrirMenuNovo } from "./novo.js";
 import {
   abrirCaptura, abrirConfiguracoes, abrirDialogoDaPasta, abrirMenuDaAba, assentarEspacoNovo, cena, filaDoEscopo, focarTerminal, irParaEscopo,
@@ -266,6 +269,7 @@ export class Topo {
     const corDaPasta = pasta ? t[pasta.cor] ?? t.accent : null; // o monograma do espaço na cor da pasta
     const deFora = itensFora(fila.itens, c.escopo, (_id, it) => pastaDoItem(c, it));
     const fora = deFora.length;
+    const limites = etiquetasDoTopo(shared(CHAVES_DAS_CONTAS.resumo), Date.now());
     const foraCont = contar(deFora);
     const detalheFora = [
       foraCont.erro > 0 ? `${foraCont.erro} erro${foraCont.erro === 1 ? "" : "s"}` : null,
@@ -379,6 +383,8 @@ export class Topo {
         .child(botao(t, { id: "nova-aba", icone: "plus", dica: "Nova aba: terminal, agente, retomar sessão ou worktree (ctrl-shift-t abre um terminal)", tamanho: 26,
           aoClicar: () => (espaco ? abrirMenuNovo({ id: espaco.id, folder: espaco.folder, machine: espaco.machine ?? null }) : run("tab.new")) })))
       .child(div().flex_1().min_w(0))
+      .when(limites.length > 0, (el) => el.child(h_flex().id("limites").h(34).px(4).mr(6).gap(4).items_center().flex_none()
+        .children(limites.map((e) => etiquetaDeLimite(t, e, () => mostrarJanela("contas"))))))
       .child(h_flex().id("ferramentas").h(34).px(3).gap(2).rounded(17).items_center().flex_none().bg(t.surface).border(1).border_color(t.border)
         .when(fora > 0, (el) => el.child(h_flex().id("fora-do-escopo").h(26).px(8).gap(6).rounded(13).items_center().flex_none().text_size(12)
           .text_color(t.muted).bg(t.raised).border(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))

@@ -3,6 +3,7 @@
 // no `shared`. A seção "Contas" das configurações usa `lerConfigDasContas` e `gravarConfigDasContas` com as ações de
 // `lib/contas/config.js`.
 import { appHome, exec, home, readTextFile, shared } from "herdr";
+import { montarCrachas, resumoParaShared } from "./contas/apresentacao.js";
 import { catalogo, normalizarConfig } from "./contas/config.js";
 import { arquivoPadraoDaChave, caminhoDaChave } from "./contas/chave.js";
 import { criarFontes } from "./contas/fontes.js";
@@ -54,5 +55,8 @@ export function gravarConfigDasContas(config) {
   return limpa;
 }
 
-/** O resumo pequeno para outras vistas (pior uso, esgotada, espera por provedor). */
-export const publicarResumoDasContas = (resumo) => publicar(CHAVES_DAS_CONTAS.resumo, resumo);
+/** Publica o resumo pequeno para outras vistas (pior uso, janelas, esgotada, espera) com o que o leitor tem agora. */
+export function publicarResumoDasContas(agora = Date.now()) {
+  const lista = montarCrachas({ config: lerConfigDasContas(), ver: leitorDasContas.ver, agora });
+  publicar(CHAVES_DAS_CONTAS.resumo, resumoParaShared(lista, leitorDasContas.ultimaLeitura(), agora));
+}

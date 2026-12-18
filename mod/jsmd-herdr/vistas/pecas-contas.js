@@ -1,7 +1,7 @@
 // Peças da vista Contas: o medidor (rótulo, trilho, %, renovação), a pílula de estado e o ícone do provedor. Cores só
 // do `theme()`. O desenho do medidor segue o widget de uso do powertools (barra fina, % em mono, cor por nível).
 import { div } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { corDoProvedor, nivel, rotuloDaRenovacao } from "../lib/contas/apresentacao.js";
 import { iconeDoPrograma, monograma, temaEscuro, translucida } from "./ui.js";
 
@@ -54,3 +54,21 @@ export function iconeDoProvedor(t, c, tamanho = 16) {
 }
 
 export { mono };
+
+/** Uma conta nos limites do topo: o nome e, por janela (5h e 7d), uma linha com barra e % na cor do nível. */
+export function etiquetaDeLimite(t, e, aoClicar) {
+  const corDa = (uso) => (uso === null ? t.dim : corDoNivel(t, uso, e.esgotada));
+  const linha = (l) => h_flex().gap(4).items_center()
+    .child(mono(div().w(13).text_color(t.dim), 9.5).child(l.rotulo))
+    .child(div().w(26).h(3).rounded(2).bg(t.border)
+      .child(div().h(3).rounded(2).bg(corDa(l.uso)).w(Math.max(1, Math.round((Math.min(l.uso, 100) / 100) * 26)))))
+    .child(mono(div().w(26).text_color(corDa(l.uso)).font_weight(600), 9.5).child(l.texto));
+  return h_flex().id(`limite-${e.id}`).h(30).px(8).gap(7).rounded(9).items_center().flex_none()
+    .bg(t.raised).border(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
+    .tooltip(e.dica)
+    .on_click(aoClicar)
+    .child(div().text_size(11.5).text_color(t.muted).child(e.nome))
+    .when(e.linhas.length > 0, (el) => el.child(v_flex().gap(1).children(e.linhas.map(linha))))
+    .when(e.linhas.length === 0, (el) => el.child(mono(div().text_color(corDa(e.uso)).font_weight(600), 11).child(e.texto)))
+    .when(Boolean(e.renova), (el) => el.child(mono(div().text_color(t.dim), 9.5).child(e.renova)));
+}

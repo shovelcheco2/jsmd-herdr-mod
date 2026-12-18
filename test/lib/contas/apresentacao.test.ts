@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   alternarNaLinha, barrasDaLinha, barrasDoProvedor, crachasVisiveis, dicaDoCracha, formatarValorQuota, idade, idsParaLer, montarCrachas, pilulas,
-  resumoParaShared, rotuloDaRenovacao, textoDoSaldo,
+  etiquetasDoTopo, resumoParaShared, rotuloDaRenovacao, textoDoSaldo,
 } from "../../../mod/jsmd-herdr/lib/contas/apresentacao.js";
 
 const AGORA = new Date(2026, 10, 30, 12, 0).getTime();
@@ -127,8 +127,43 @@ describe("crachás", () => {
 
   it("resumo para o shared: pequeno, só os visíveis", () => {
     const r = resumoParaShared(montarCrachas({ config, ver, agora: AGORA }), AGORA, AGORA);
-    expect(r.itens.find((i: any) => i.id === "codex")).toEqual({ id: "codex", nome: "Codex", uso: 100, esgotada: true, esperaAte: null, renova: AGORA + 2 * H });
+    expect(r.itens.find((i: any) => i.id === "codex")).toMatchObject({ id: "codex", nome: "Codex", uso: 100, esgotada: true, esperaAte: null, renova: AGORA + 2 * H });
     expect(r.itens.some((i: any) => i.id === "fireworks")).toBe(false);
     expect(JSON.stringify(r).length).toBeLessThan(2000);
+  });
+});
+
+describe("etiquetas do topo", () => {
+  const resumo = {
+    v: 1,
+    lidoEm: AGORA - H,
+    itens: [
+      { id: "claude", nome: "Claude", uso: 96, esgotada: false, esperaAte: null, renova: AGORA + 2 * H,
+        barras: [{ rotulo: "5h", uso: 96, renova: AGORA + 2 * H }, { rotulo: "7d", uso: 55, renova: AGORA + 3 * 24 * H }] },
+      { id: "jsmd", nome: "Claude JSMD", uso: 27, esgotada: false, esperaAte: null, renova: AGORA + 4 * H, barras: [{ rotulo: "5h", uso: 27, renova: AGORA + 4 * H }] },
+      { id: "codex", nome: "Codex", uso: null, esgotada: false, esperaAte: null, renova: null },
+    ],
+  };
+
+  it("uma etiqueta por conta; renovação só quando o uso está alto", () => {
+    const e = etiquetasDoTopo(resumo, AGORA);
+    expect(e.map((x: any) => [x.nome, x.texto, x.renova])).toEqual([["Claude", "96%", "14:00"], ["Claude JSMD", "27%", null], ["Codex", "–", null]]);
+  });
+
+  it("as duas janelas principais viram linhas; sem barras, nenhuma", () => {
+    const [claude, , codex] = etiquetasDoTopo(resumo, AGORA);
+    expect(claude.linhas).toEqual([{ rotulo: "5h", uso: 96, texto: "96%" }, { rotulo: "7d", uso: 55, texto: "55%" }]);
+    expect(codex.linhas).toEqual([]);
+  });
+
+  it("a dica traz cada janela, a renovação e quando foi lido", () => {
+    const [claude, , codex] = etiquetasDoTopo(resumo, AGORA);
+    expect(claude.dica).toBe("Claude: 5h 96% (renova 14:00) · 7d 55% (renova qui) · lido às 11:00. Clique para abrir Agentes.");
+    expect(codex.dica).toBe("Codex: sem leitura ainda · lido às 11:00. Clique para abrir Agentes.");
+  });
+
+  it("resumo vazio ou antigo, sem barras, não quebra", () => {
+    expect(etiquetasDoTopo(null, AGORA)).toEqual([]);
+    expect(etiquetasDoTopo({ itens: [{ id: "x", nome: "X", uso: 40, esgotada: false, renova: null }] }, AGORA)[0].dica).toBe("X: 40%. Clique para abrir Agentes.");
   });
 });
