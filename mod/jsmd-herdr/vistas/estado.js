@@ -492,7 +492,21 @@ export function novoEspaco(idPasta = undefined, agora = Date.now()) {
     caminhoLembrado: doLembrado ? c.info.get(doLembrado.id)?.caminho ?? null : null,
     casa: home(),
   });
-  pedidoDeEspaco = { ids: new Set(c.espacos.map((s) => s.id)), pasta: alvo ?? null, depoisDe: c.ativo?.id ?? null, ate: agora + 10_000 };
+  pedirEspaco(c, alvo ?? null, folder, agora);
+}
+
+/**
+ * Abre um espaço novo em `folder` dentro da pasta `idPasta`.
+ * @param {string} idPasta
+ * @param {string} folder
+ * @param {number} [agora]
+ */
+export function novoEspacoEm(idPasta, folder, agora = Date.now()) {
+  pedirEspaco(cena(), idPasta, folder, agora);
+}
+
+function pedirEspaco(c, pasta, folder, agora) {
+  pedidoDeEspaco = { ids: new Set(c.espacos.map((s) => s.id)), pasta, depoisDe: c.ativo?.id ?? null, ate: agora + 10_000 };
   run("space.new", { folder });
 }
 

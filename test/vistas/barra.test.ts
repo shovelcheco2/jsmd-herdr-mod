@@ -317,18 +317,40 @@ describe("pastas", () => {
     expect(estilo(achar(a, "dobrar-p-web"), "tooltip")).toBe("Recolher");
   });
 
-  it("o + da pasta cria pela pasta inicial dela, sem abrir o seletor de pasta", async () => {
+  it("o + da pasta com regra de caminho abre o zenity na pasta da regra; sem zenity, o seletor do herdr", async () => {
     cenaDePastas();
-    fx.compartilhado["jsmd-herdr.pastas"].pastas.push(pasta("p-vazia", "Vazia"));
-    fx.pastaEscolhida = "/escolhida";
+    fx.pastaEscolhida = "/do-herdr";
+    fx.responder = (cmd: string) => (cmd === "zenity" ? { code: 0, stdout: "/f/unveil\n", stderr: "" } : { code: 0, stdout: "", stderr: "" });
     const m = montada();
     const a = m.render();
-    clicar(a, "mais-p-web", m.cx);
+    clicar(a, "mais-p-ferr", m.cx);
+    await m.assentar();
+    expect(fx.chamadas.exec.at(-1)).toMatchObject({ comando: "zenity", args: ["--file-selection", "--directory", "--title=Criar espaço", "--filename=/f/"] });
+    expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.new", args: { folder: "/f/unveil" } });
+    fx.responder = (cmd: string) => (cmd === "zenity" ? { code: 1, stdout: "", stderr: "" } : { code: 0, stdout: "", stderr: "" });
+    const n = fx.chamadas.run.length;
+    clicar(a, "mais-p-ferr", m.cx);
+    await m.assentar();
+    expect(fx.chamadas.run.length).toBe(n);
+    fx.responder = (cmd: string) => { if (cmd === "zenity") throw new Error("não instalado"); return { code: 0, stdout: "", stderr: "" }; };
+    clicar(a, "mais-p-ferr", m.cx);
+    await m.assentar();
+    expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.new", args: { folder: "/do-herdr" } });
+  });
+
+  it("o + da pasta sem regra de caminho abre o seletor do herdr; cancelar não cria nada", async () => {
+    cenaDePastas();
+    fx.compartilhado["jsmd-herdr.pastas"].pastas.push(pasta("p-vazia", "Vazia"));
+    fx.pastaEscolhida = null;
+    const m = montada();
+    const a = m.render();
     clicar(a, "mais-p-vazia", m.cx);
     await m.assentar();
-    expect(fx.chamadas.run).toEqual([{ nome: "space.new", args: { folder: "/w" } }, { nome: "space.new", args: { folder: "/casa" } }]);
-    expect(pastasAgora().atribuicoes).toEqual({ [chave({ id: "s5", machine: "m2" })]: "p-web" });
-    expect(texto(achar(a, "vazia-p-vazia"))).toBe("Nenhum espaço");
+    expect(fx.chamadas.run ?? []).toEqual([]);
+    fx.pastaEscolhida = "/escolhida";
+    clicar(a, "mais-p-vazia", m.cx);
+    await m.assentar();
+    expect(fx.chamadas.run).toEqual([{ nome: "space.new", args: { folder: "/escolhida" } }]);
   });
 
   it("o ⋯ e o botão direito no cabeçalho abrem o diálogo da pasta", () => {

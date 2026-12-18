@@ -8,7 +8,7 @@ import { alternarFiltro, escolherFiltro, filtroAtual, modos } from "../lib/filtr
 // arvore, fila); as peças de desenho em pecas-barra.js.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, notify, openOverlay, panes, run, shared, spaces, terminals, theme } from "herdr";
+import { agents, exec, notify, openOverlay, panes, pickFolder, run, shared, spaces, terminals, theme } from "herdr";
 import { CHAVE as HISTORICO, anterior, lerHistorico, seguinte } from "../lib/historico.js";
 import { confiar } from "../lib/confianca-do-mod.js";
 import { atribuir, dobrarEspaco, dobrarPasta, espacoEstaDobrado, moverPasta, removerGuardado } from "../lib/pastas.js";
@@ -36,7 +36,7 @@ import { abrirMenuNovo } from "./novo.js";
 import {
   abrirConfiguracoes, abrirDialogoDaPasta, abrirMenuCriar, abrirMenuArquivada, abrirMenuDoAgente, abrirMenuDoEspaco, abrirMenuDoFilho, abrirMenuFilhosDoPai,
   alternarSubsecaoEspaco, cena, cumprirPedidosDeAba, fecharComPergunta, moverParaEspaco, filaDoEscopo, focarFilho, irParaEscopo, mudarArquivadas, mudarFilhos, mudarOrdem,
-  agentesComConfianca, mudarPastas, mudarRepos, mudarUi, novoEspaco, pastaDoItem, promoverChatFilho, reabrirEspacoGuardado, restaurarAbaGuardada, retomarArquivada,
+  agentesComConfianca, mudarPastas, mudarRepos, mudarUi, novoEspacoEm, pastaDoItem, promoverChatFilho, reabrirEspacoGuardado, restaurarAbaGuardada, retomarArquivada,
 } from "./estado.js";
 import { botao, comSelos, icone, iconeDoPrograma, setasDoHistorico } from "./ui.js";
 import {
@@ -76,6 +76,17 @@ function aplicar(e, cx) {
 /** O texto do diálogo de fechar um terminal ocupado. */
 const perguntaDeFechar = (nome, estado) =>
   estado === "blocked" ? `${nome} está esperando você. Fechar mesmo assim?` : `${nome} ainda está trabalhando. Fechar mesmo assim?`;
+
+// O pickFolder do herdr não deixa escolher onde o seletor abre; o zenity abre na pasta da regra de caminho.
+async function escolherPastaDoEspaco(p) {
+  const raiz = (p.regras ?? []).find((r) => r.tipo === "caminho" && (r.maquina ?? null) === null)?.caminho;
+  if (raiz) {
+    const r = await exec("zenity", ["--file-selection", "--directory", "--title=Criar espaço", `--filename=${raiz.replace(/\/*$/, "/")}`], { timeout: 600_000 }).catch(() => null);
+    if (r?.code === 0) return r.stdout.replace(/\n$/, "") || null;
+    if (r?.code === 1) return null;
+  }
+  return pickFolder({ prompt: "Criar espaço" });
+}
 
 export class Barra {
   /** `vigiaDeLimites`: a barra do layout arma a vigia dos limites; a Espiar passa false. */
@@ -634,7 +645,10 @@ export class Barra {
           },
           mais: (_e, kx) => {
             kx.stop_propagation();
-            novoEspaco(p.id);
+            kx.spawn(async () => {
+              const folder = await escolherPastaDoEspaco(p);
+              if (folder) novoEspacoEm(p.id, folder);
+            });
           },
           editar: (_e, kx) => {
             kx.stop_propagation();

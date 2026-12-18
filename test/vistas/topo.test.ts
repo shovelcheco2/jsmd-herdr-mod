@@ -7,7 +7,7 @@ import { entrar, sair, achar, apertar, clicar, estilo, passar, soltar, texto, to
 import { comandar, definirJanela, definirLayout, fx, zerar } from "../calco/herdr.js";
 import { ACOES } from "../../mod/jsmd-herdr/lib/teclas.js";
 import { aba, espaco } from "./cena.ts";
-import { novoEspaco, reabrirEspacoGuardado } from "../../mod/jsmd-herdr/vistas/estado.js";
+import { novoEspaco, novoEspacoEm, reabrirEspacoGuardado } from "../../mod/jsmd-herdr/vistas/estado.js";
 import { montar } from "../calco/montar.ts";
 import { cena } from "./cena.ts";
 
@@ -221,6 +221,18 @@ describe("topo", () => {
         props: { view: "confirmar", acao: "tab.close", args: { id: "t1", confirmed: true } } });
       expect(fx.overlays[0].props.texto).toContain("servidor");
     }
+  });
+
+  it("o espaço do seletor (novoEspacoEm) vai para a pasta do + mesmo fora das regras dela", () => {
+    pastas();
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    m.render();
+    novoEspacoEm(P, "/fora/novo");
+    expect(fx.chamadas.run.at(-1)).toEqual({ nome: "space.new", args: { folder: "/fora/novo" } });
+    fx.espacos = [...fx.espacos, espaco("s9", "novo", { index: 5, folder: "/fora/novo" })];
+    m.render();
+    const grav = fx.chamadas.setShared.findLast((x: any) => x.chave === "jsmd-herdr.pastas");
+    expect(Object.entries(grav?.valor.atribuicoes ?? {}).find(([k]) => k.includes("s9"))?.[1]).toBe(P);
   });
 
   it("chama assentarEspacoNovo a cada desenho: o espaço novo vai para a pasta", () => {
