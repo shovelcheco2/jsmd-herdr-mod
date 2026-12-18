@@ -28,7 +28,7 @@ describe("nomes do calço existem nos .d.ts", () => {
     const daApi = new Set([...lerTipos("herdr").matchAll(/^export (?:function|const) (\w+)/gm)].map((m) => m[1]));
     expect(Object.keys(herdr).filter((k) => !SO_DO_CALCO_HERDR.has(k) && !daApi.has(k))).toEqual([]);
   });
-  const AJUDAS_DO_TESTE = new Set(["Elemento", "textos", "texto", "achar", "estilo", "comTexto", "clicar", "clicarDireito", "apertar", "passar", "soltar", "sair", "entrar", "todos"]);
+  const AJUDAS_DO_TESTE = new Set(["Elemento", "textos", "texto", "achar", "estilo", "comTexto", "clicar", "clicarDireito", "apertar", "passar", "soltar", "sair", "entrar", "todos", "filhoValido", "novo"]);
   it("gpui-kit", () => {
     const daApi = exportadosDe(lerTipos("gpui-kit"), "gpui-kit");
     expect(Object.keys(kit).filter((k) => !AJUDAS_DO_TESTE.has(k) && !daApi.has(k))).toEqual([]);

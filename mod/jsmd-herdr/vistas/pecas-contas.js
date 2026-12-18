@@ -1,9 +1,9 @@
 // Peças da vista Contas: o medidor (rótulo, trilho, %, renovação), a pílula de estado e o ícone do provedor. Cores só
 // do `theme()`. O desenho do medidor segue o widget de uso do powertools (barra fina, % em mono, cor por nível).
-import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
-import { corDoProvedor, nivel, rotuloDaRenovacao } from "../lib/contas/apresentacao.js";
-import { iconeDoPrograma, monograma, temaEscuro, translucida } from "./ui.js";
+import { div, svg } from "gpui-kit";
+import { HoverCard, h_flex, v_flex } from "gpui-base";
+import { anelDoUso, corDoProvedor, nivel, rotuloDaRenovacao } from "../lib/contas/apresentacao.js";
+import { icone, iconeDoPrograma, monograma, temaEscuro, translucida } from "./ui.js";
 
 export const MONO = "Geist Mono";
 const mono = (el, tamanho) => el.text_size(tamanho).font_family(MONO);
@@ -55,20 +55,61 @@ export function iconeDoProvedor(t, c, tamanho = 16) {
 
 export { mono };
 
-/** Uma conta nos limites do topo: o nome e, por janela (5h e 7d), uma linha com barra e % na cor do nível. */
-export function etiquetaDeLimite(t, e, aoClicar) {
+const LARGURA_DA_BARRA = 36;
+
+/** Barra sem rótulo: o trilho e o preenchimento na cor do nível. */
+function barrinha(t, uso, cor, altura, largura = LARGURA_DA_BARRA) {
+  const cheio = uso === null ? 0 : Math.max(1, Math.round((Math.min(uso, 100) / 100) * largura));
+  return div().w(largura).h(altura).rounded(altura).bg(t.border).child(div().h(altura).rounded(altura).bg(cor).w(cheio));
+}
+
+/** O cartão do mouse em cima: a conta, uma linha por janela (nome, barra, %, quando renova) e quando foi lido. */
+function cartaoDoLimite(t, e) {
   const corDa = (uso) => (uso === null ? t.dim : corDoNivel(t, uso, e.esgotada));
-  const linha = (l) => h_flex().gap(4).items_center()
-    .child(mono(div().w(13).text_color(t.dim), 9.5).child(l.rotulo))
-    .child(div().w(26).h(3).rounded(2).bg(t.border)
-      .child(div().h(3).rounded(2).bg(corDa(l.uso)).w(Math.max(1, Math.round((Math.min(l.uso, 100) / 100) * 26)))))
-    .child(mono(div().w(26).text_color(corDa(l.uso)).font_weight(600), 9.5).child(l.texto));
-  return h_flex().id(`limite-${e.id}`).h(30).px(8).gap(7).rounded(9).items_center().flex_none()
-    .bg(t.raised).border(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
-    .tooltip(e.dica)
+  const linha = (l) => h_flex().gap(8).items_center()
+    .child(div().w(46).text_size(11.5).text_color(t.muted).child(l.rotulo))
+    .child(barrinha(t, l.uso, corDa(l.uso), 4, 64))
+    .child(mono(div().w(34).text_color(corDa(l.uso)).font_weight(600), 11.5).child(`${l.uso}%`))
+    .when(Boolean(l.renova), (el) => el.child(div().text_size(11).text_color(t.dim).child(`↻ ${l.renova}`)));
+  return v_flex().min_w(220).p(10).gap(7).rounded(10).bg(t.raised).border(1).border_color(t.border)
+    .child(h_flex().gap(8).items_center()
+      .child(iconeDoProvedor(t, e.icone, 18))
+      .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(e.nome))
+      .when(e.esgotada, (el) => el.child(div().text_size(11).text_color(t.blocked).child("esgotada"))))
+    .when(e.linhas.length > 0, (el) => el.child(v_flex().gap(5).children(e.linhas.map(linha))))
+    .when(e.linhas.length === 0, (el) => el.child(div().text_size(11.5).text_color(t.muted).child("Sem leitura ainda: use a conta uma vez")))
+    .child(div().text_size(10.5).text_color(t.dim).child(`${e.lido ? `${e.lido} · ` : ""}clique para abrir Agentes`));
+}
+
+/** O gatilho com o cartão: abre com o mouse parado em cima, fecha ao sair. */
+const comCartao = (t, e, gatilho) => HoverCard.new(`cartao-limite-${e.id}`).open_delay(250).close_delay(120).trigger(gatilho).content(cartaoDoLimite(t, e));
+
+/** Uma conta nos limites do topo: ícone, as duas janelas em barras (5h em cima, mais grossa; semana embaixo) e o pior uso. */
+export function contaNoTopo(t, e, aoClicar) {
+  const corDa = (uso) => (uso === null ? t.dim : corDoNivel(t, uso, e.esgotada));
+  const [cima, baixo] = e.linhas;
+  return comCartao(t, e, h_flex().id(`limite-${e.id}`).h(26).px(6).gap(6).rounded(13).items_center().flex_none().cursor_pointer()
+    .hover((s) => s.bg(t.hover))
     .on_click(aoClicar)
-    .child(div().text_size(11.5).text_color(t.muted).child(e.nome))
-    .when(e.linhas.length > 0, (el) => el.child(v_flex().gap(1).children(e.linhas.map(linha))))
-    .when(e.linhas.length === 0, (el) => el.child(mono(div().text_color(corDa(e.uso)).font_weight(600), 11).child(e.texto)))
-    .when(Boolean(e.renova), (el) => el.child(mono(div().text_color(t.dim), 9.5).child(e.renova)));
+    .child(iconeDoProvedor(t, e.icone, 15))
+    .when(e.linhas.length > 0, (el) => el.child(v_flex().gap(2)
+      .child(barrinha(t, cima?.uso ?? null, corDa(cima?.uso ?? null), 4))
+      .child(barrinha(t, baixo?.uso ?? null, corDa(baixo?.uso ?? null), 2))))
+    .child(mono(div().text_color(corDa(e.uso)).font_weight(600), 11).child(e.texto))
+    .when(Boolean(e.renova), (el) => el.child(mono(div().text_color(t.muted), 11).child(`· ${e.renova}`))));
+}
+
+/** A conta com os limites recolhidos: o ícone num anel que enche com o pior uso; com o mouse em cima, o número no lugar do ícone. */
+export function anelNoTopo(t, e, aoClicar, { sobMouse = false, aoPairar = () => {} } = {}) {
+  const cor = e.uso === null ? t.dim : corDoNivel(t, e.uso, e.esgotada);
+  const miolo = sobMouse
+    ? mono(div().text_color(cor).font_weight(700), e.uso === 100 ? 8.5 : 10).child(e.uso === null ? "–" : String(e.uso))
+    : iconeDoProvedor(t, e.icone, 13);
+  return comCartao(t, e, div().id(`limite-${e.id}`).relative().size(26).flex_none().rounded(13).cursor_pointer()
+    .hover((s) => s.bg(t.hover))
+    .on_hover(aoPairar)
+    .on_click(aoClicar)
+    .child(div().absolute().top(1).left(1).size(24).child(svg(icone("anel/trilho")).size(24).text_color(t.border)))
+    .child(div().absolute().top(1).left(1).size(24).child(svg(icone(anelDoUso(e.uso))).size(24).text_color(cor)))
+    .child(div().absolute().top(5).left(5).size(16).flex().items_center().justify_center().child(miolo)));
 }

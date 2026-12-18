@@ -1,5 +1,5 @@
 // Calço do `gpui-base` (H2a): os atalhos de layout viram `div` gravados pelo calço do gpui-kit.
-import { div } from "gpui-kit";
+import { div, filhoValido, novo } from "gpui-kit";
 import { tratador } from "./cx.js";
 
 export const h_flex = () => div().flex().flex_row();
@@ -113,6 +113,17 @@ export const Textarea = {
   new: (estado) => {
     const el = div();
     el.estado = estado;
+    return el;
+  },
+};
+
+// Como na janela, o HoverCard mostra o gatilho e guarda o cartão; aqui os dois ficam como filhos para os testes acharem.
+export const HoverCard = {
+  new: (id) => {
+    const el = novo("hover_card", id);
+    el.elId = id;
+    el.trigger = (c) => (el.filhos.push(filhoValido(c)), el);
+    el.content = (c) => (el.filhos.push(filhoValido(c)), el);
     return el;
   },
 };

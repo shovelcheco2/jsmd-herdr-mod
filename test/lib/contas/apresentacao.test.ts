@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   alternarNaLinha, barrasDaLinha, barrasDoProvedor, crachasVisiveis, dicaDoCracha, formatarValorQuota, idade, idsParaLer, montarCrachas, pilulas,
-  etiquetasDoTopo, resumoParaShared, rotuloDaRenovacao, textoDoSaldo,
+  agentesPorConta, anelDoUso, etiquetasDoTopo, limitesRecolhidos, ordenarPorUso, quandoRenova, resumoParaShared, rotuloDaRenovacao, textoDoSaldo,
 } from "../../../mod/jsmd-herdr/lib/contas/apresentacao.js";
 
 const AGORA = new Date(2026, 10, 30, 12, 0).getTime();
@@ -145,14 +145,22 @@ describe("etiquetas do topo", () => {
     ],
   };
 
-  it("uma etiqueta por conta; renovação só quando o uso está alto", () => {
+  it("uma etiqueta por conta; alerta e renovação só a partir de 90% ou esgotada", () => {
     const e = etiquetasDoTopo(resumo, AGORA);
-    expect(e.map((x: any) => [x.nome, x.texto, x.renova])).toEqual([["Claude", "96%", "14:00"], ["Claude JSMD", "27%", null], ["Codex", "–", null]]);
+    expect(e.map((x: any) => [x.nome, x.texto, x.alerta, x.renova])).toEqual([["Claude", "96%", true, "14:00"], ["Claude JSMD", "27%", false, null], ["Codex", "–", false, null]]);
+    const esgotada = etiquetasDoTopo({ itens: [{ id: "x", nome: "X", uso: 40, esgotada: true, renova: AGORA + H }] }, AGORA)[0];
+    expect([esgotada.alerta, esgotada.renova]).toEqual([true, "13:00"]);
+  });
+
+  it("recolhido só com a forma certa", () => {
+    expect(limitesRecolhidos({ v: 1, recolhido: true })).toBe(true);
+    expect([limitesRecolhidos(undefined), limitesRecolhidos({ recolhido: true }), limitesRecolhidos({ v: 1, recolhido: "sim" })]).toEqual([false, false, false]);
   });
 
   it("as duas janelas principais viram linhas; sem barras, nenhuma", () => {
     const [claude, , codex] = etiquetasDoTopo(resumo, AGORA);
-    expect(claude.linhas).toEqual([{ rotulo: "5h", uso: 96, texto: "96%" }, { rotulo: "7d", uso: 55, texto: "55%" }]);
+    expect(claude.linhas).toEqual([{ rotulo: "5h", uso: 96, renova: "em 2 h" }, { rotulo: "Semana", uso: 55, renova: "qui, 12:00" }]);
+    expect(claude.lido).toBe("lido às 11:00");
     expect(codex.linhas).toEqual([]);
   });
 
@@ -167,3 +175,32 @@ describe("etiquetas do topo", () => {
     expect(etiquetasDoTopo({ itens: [{ id: "x", nome: "X", uso: 40, esgotada: false, renova: null }] }, AGORA)[0].dica).toBe("X: 40%. Clique para abrir Agentes.");
   });
 });
+
+describe("ordem por uso e anel", () => {
+  const contas = [{ id: "claude" }, { id: "codex", agente: "codex" }, { id: "proprio-jsmd", proprio: { id: "jsmd", base: "claude" } }];
+
+  it("conta os agentes abertos por conta; o próprio vai para a dele, não para a base", () => {
+    const n = agentesPorConta([
+      { programa: "claude", proprio: "jsmd" }, { programa: "claude", proprio: "jsmd" }, { programa: "codex" }, { programa: "claude" }, { programa: "nvim" },
+    ], contas);
+    expect([...n]).toEqual([["proprio-jsmd", 2], ["codex", 1], ["claude", 1]]);
+  });
+
+  it("mais agentes primeiro; empate fica na ordem de antes", () => {
+    const e = [{ id: "claude" }, { id: "codex" }, { id: "proprio-jsmd" }] as any;
+    expect(ordenarPorUso(e, new Map([["proprio-jsmd", 3], ["codex", 1]])).map((x: any) => x.id)).toEqual(["proprio-jsmd", "codex", "claude"]);
+    expect(ordenarPorUso(e, new Map()).map((x: any) => x.id)).toEqual(["claude", "codex", "proprio-jsmd"]);
+  });
+
+  it("o anel arredonda para 5% e fica entre 0 e 100", () => {
+    expect([anelDoUso(96), anelDoUso(12), anelDoUso(null), anelDoUso(130), anelDoUso(2)]).toEqual(["anel/095", "anel/010", "anel/000", "anel/100", "anel/000"]);
+  });
+});
+
+describe("quando renova", () => {
+  it("relativo dentro de um dia; dia e hora depois", () => {
+    expect([quandoRenova(AGORA + 89 * 60_000, AGORA), quandoRenova(AGORA + 2 * H, AGORA), quandoRenova(AGORA + 5 * 60_000, AGORA)]).toEqual(["em 1 h 29 min", "em 2 h", "em 5 min"]);
+    expect(quandoRenova(AGORA + 3 * 24 * H + 6 * H, AGORA)).toBe("qui, 18:00");
+  });
+});
+

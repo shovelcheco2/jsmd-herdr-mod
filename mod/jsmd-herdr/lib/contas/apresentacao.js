@@ -269,12 +269,31 @@ export function resumoParaShared(crachas, lidoEm, agora) {
     itens: crachas.filter((c) => c.visivel).map((c) => {
       const r = resumoDoCracha(c, agora);
       const barras = (c.barras ?? []).filter((b) => !b.extra && b.uso !== null).map((b) => ({ rotulo: b.rotulo, uso: b.uso, renova: b.renovaEm ?? null }));
-      return { id: c.id, nome: c.nome, uso: r.uso, esgotada: c.esgotada, esperaAte: c.esperaAte, renova: r.renova, barras };
+      return { id: c.id, nome: c.nome, uso: r.uso, esgotada: c.esgotada, esperaAte: c.esperaAte, renova: r.renova, barras, programa: c.programa ?? null, fundo: Boolean(c.fundo), selo: c.selo ?? null };
     }),
   };
 }
 
-/** As etiquetas dos limites no topo, a partir do resumo do `shared`: uma por conta, com o pior uso e o detalhe na dica. */
+export const LIMIAR_DO_ALERTA = 90;
+
+const NOMES_DAS_JANELAS = { "5h": "5h", "7d": "Semana" };
+const nomeDaJanela = (rotulo) => NOMES_DAS_JANELAS[rotulo] ?? rotulo;
+
+/** "em 1 h 29 min" se renova em menos de um dia; senão "qui, 18:05". */
+export function quandoRenova(ms, agora) {
+  const falta = Math.max(0, Math.round((ms - agora) / 60_000));
+  if (falta < 24 * 60) {
+    const h = Math.floor(falta / 60);
+    const m = falta % 60;
+    return h ? `em ${h} h${m ? ` ${m} min` : ""}` : `em ${m} min`;
+  }
+  return `${DIAS[new Date(ms).getDay()]}, ${horaCurta(ms)}`;
+}
+
+/**
+ * As contas nos limites do topo, a partir do resumo do `shared`: o pior uso, as duas janelas principais (5h e 7d) e a
+ * dica com o detalhe. `alerta`: perto do teto ou esgotada (a renovação só aparece aí).
+ */
 export function etiquetasDoTopo(resumo, agora) {
   const itens = Array.isArray(resumo?.itens) ? resumo.itens : [];
   const lido = Number.isFinite(resumo?.lidoEm) ? ` · lido às ${horaCurta(resumo.lidoEm)}` : "";
@@ -283,18 +302,49 @@ export function etiquetasDoTopo(resumo, agora) {
     const detalhe = barras.length
       ? barras.map((b) => `${b.rotulo} ${b.uso}%${b.renova && b.renova > agora ? ` (renova ${rotuloDaRenovacao(b.renova, agora)})` : ""}`).join(" · ")
       : i.uso === null ? "sem leitura ainda" : `${i.uso}%`;
+    const alerta = Boolean(i.esgotada) || (i.uso !== null && i.uso >= LIMIAR_DO_ALERTA);
     return {
       id: i.id,
       nome: i.nome,
       uso: i.uso,
       esgotada: Boolean(i.esgotada),
+      alerta,
       texto: i.uso === null ? "–" : `${i.uso}%`,
-      linhas: barras.slice(0, 2).map((b) => ({ rotulo: b.rotulo, uso: b.uso, texto: `${b.uso}%` })),
-      renova: i.uso !== null && i.uso >= 70 && i.renova && i.renova > agora ? rotuloDaRenovacao(i.renova, agora) : null,
+      renova: alerta && i.renova && i.renova > agora ? rotuloDaRenovacao(i.renova, agora) : null,
+      linhas: barras.slice(0, 2).map((b) => ({ rotulo: nomeDaJanela(b.rotulo), uso: b.uso, renova: b.renova && b.renova > agora ? quandoRenova(b.renova, agora) : null })),
+      lido: Number.isFinite(resumo?.lidoEm) ? `lido às ${horaCurta(resumo.lidoEm)}` : null,
+      icone: { id: i.id, nome: i.nome, programa: i.programa ?? null, fundo: Boolean(i.fundo), selo: i.selo ?? null },
       dica: `${i.nome}: ${i.esgotada ? "esgotada · " : ""}${detalhe}${lido}. Clique para abrir Agentes.`,
     };
   });
 }
+
+/**
+ * Quantos agentes abertos cada conta tem agora. `agentes`: `[{ programa, proprio }]` (a chave do programa no herdr e o
+ * agente próprio reconhecido, se houver); `contas`: `[{ id, agente?, proprio? }]` do catálogo. Um agente próprio conta
+ * para a conta dele, não para a da base.
+ */
+export function agentesPorConta(agentes, contas) {
+  const n = new Map();
+  for (const a of agentes ?? []) {
+    const conta = a.proprio
+      ? contas.find((c) => c.proprio?.id === a.proprio)
+      : contas.find((c) => !c.proprio && (c.agente ?? c.id) === a.programa);
+    if (conta) n.set(conta.id, (n.get(conta.id) ?? 0) + 1);
+  }
+  return n;
+}
+
+/** As contas com mais agentes abertos primeiro (a primeira é a que fica em detalhe com os limites recolhidos); no empate, a ordem de antes. */
+export const ordenarPorUso = (etiquetas, contagem) =>
+  etiquetas.map((e, i) => ({ e, i, n: contagem.get(e.id) ?? 0 })).sort((a, b) => b.n - a.n || a.i - b.i).map((x) => x.e);
+
+/** O arquivo do anel do uso, de 5 em 5% (`icones/anel/000.svg` a `100.svg`). */
+export const anelDoUso = (uso) => `anel/${String(Math.round(Math.min(Math.max(uso ?? 0, 0), 100) / 5) * 5).padStart(3, "0")}`;
+
+/** Recolhidos ou não, guardado no `shared` (`jsmd-herdr.limitesTopo`); o que não tem a forma vira aberto. */
+export const CHAVE_DOS_LIMITES_NO_TOPO = "jsmd-herdr.limitesTopo";
+export const limitesRecolhidos = (valor) => valor?.v === 1 && valor.recolhido === true;
 
 /** A cor de cada provedor, uma cor nomeada do tema (cores só do `theme()`): a que o plugin dá, senão uma da paleta. */
 const PALETA = ["ansi2", "ansi3", "ansi12", "ansi10", "ansi1", "ansi6"];

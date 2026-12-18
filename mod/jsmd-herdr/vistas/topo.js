@@ -10,8 +10,9 @@ import { h_flex } from "gpui-base";
 import { agents, focused, keys, layout, openOverlay, panes, run, setAgentOrder, shared, terminals, theme, window } from "herdr";
 import { blocoDePasta, botao, contador, icone, iconeDoPrograma, marcaDeEstado, monograma, segurar, setasDoHistorico, translucida } from "./ui.js";
 import { barraEscondida } from "./borda.js";
-import { etiquetaDeLimite } from "./pecas-contas.js";
-import { etiquetasDoTopo } from "../lib/contas/apresentacao.js";
+import { anelNoTopo, contaNoTopo } from "./pecas-contas.js";
+import { CHAVE_DOS_LIMITES_NO_TOPO, agentesPorConta, etiquetasDoTopo, limitesRecolhidos, ordenarPorUso } from "../lib/contas/apresentacao.js";
+import { catalogo } from "../lib/contas/config.js";
 import { CHAVES_DAS_CONTAS } from "../lib/contas-do-mod.js";
 import { abrirMenuNovo } from "./novo.js";
 import {
@@ -157,6 +158,13 @@ export class Topo {
   }
 
   /** Voltar (-1) ou avançar (+1) no histórico de foco. */
+  pairarNoLimite(id, dentro, cx) {
+    const agora = dentro ? id : this.limiteSobMouse === id ? null : this.limiteSobMouse;
+    if (agora === this.limiteSobMouse) return;
+    this.limiteSobMouse = agora;
+    cx.notify();
+  }
+
   navegar(direcao) {
     const h = this.seguirFoco();
     const ida = pedirIda(h, direcao, vivos(), this.indo);
@@ -269,7 +277,9 @@ export class Topo {
     const corDaPasta = pasta ? t[pasta.cor] ?? t.accent : null; // o monograma do espaço na cor da pasta
     const deFora = itensFora(fila.itens, c.escopo, (_id, it) => pastaDoItem(c, it));
     const fora = deFora.length;
-    const limites = etiquetasDoTopo(shared(CHAVES_DAS_CONTAS.resumo), Date.now());
+    const emUso = agentesPorConta(ags.map((a) => ({ programa: a.program?.key, proprio: programaDe(a.program, a.address)?.proprio ?? null })), catalogo());
+    const limites = ordenarPorUso(etiquetasDoTopo(shared(CHAVES_DAS_CONTAS.resumo), Date.now()), emUso);
+    const recolhidos = limitesRecolhidos(shared(CHAVE_DOS_LIMITES_NO_TOPO));
     const foraCont = contar(deFora);
     const detalheFora = [
       foraCont.erro > 0 ? `${foraCont.erro} erro${foraCont.erro === 1 ? "" : "s"}` : null,
@@ -383,8 +393,14 @@ export class Topo {
         .child(botao(t, { id: "nova-aba", icone: "plus", dica: "Nova aba: terminal, agente, retomar sessão ou worktree (ctrl-shift-t abre um terminal)", tamanho: 26,
           aoClicar: () => (espaco ? abrirMenuNovo({ id: espaco.id, folder: espaco.folder, machine: espaco.machine ?? null }) : run("tab.new")) })))
       .child(div().flex_1().min_w(0))
-      .when(limites.length > 0, (el) => el.child(h_flex().id("limites").h(34).px(4).mr(6).gap(4).items_center().flex_none()
-        .children(limites.map((e) => etiquetaDeLimite(t, e, () => mostrarJanela("contas"))))))
+      .when(limites.length > 0, (el) => el.child(h_flex().id("limites").h(34).pl(4).pr(2).mr(6).gap(recolhidos ? 2 : 0).rounded(17).items_center().flex_none()
+        .bg(t.surface).border(1).border_color(t.border)
+        .children(limites.map((e, i) => (recolhidos && i > 0
+          ? anelNoTopo(t, e, () => mostrarJanela("contas"), { sobMouse: this.limiteSobMouse === e.id, aoPairar: (dentro, k) => this.pairarNoLimite(e.id, dentro, k) })
+          : contaNoTopo(t, e, () => mostrarJanela("contas")))))
+        .child(botao(t, { id: "recolher-limites", icone: recolhidos ? "chevron-left" : "chevron-right", tamanho: 22,
+          dica: recolhidos ? "Mostrar os limites em detalhe" : "Recolher: só a conta mais usada agora fica em detalhe, as outras viram ícones com anel",
+          aoClicar: () => publicar(CHAVE_DOS_LIMITES_NO_TOPO, { v: 1, recolhido: !recolhidos }) }))))
       .child(h_flex().id("ferramentas").h(34).px(3).gap(2).rounded(17).items_center().flex_none().bg(t.surface).border(1).border_color(t.border)
         .when(fora > 0, (el) => el.child(h_flex().id("fora-do-escopo").h(26).px(8).gap(6).rounded(13).items_center().flex_none().text_size(12)
           .text_color(t.muted).bg(t.raised).border(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))

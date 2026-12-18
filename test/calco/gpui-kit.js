@@ -66,6 +66,7 @@ function novo(tipo, arg) {
 }
 
 export const div = () => novo("div");
+export { filhoValido, novo };
 export const svg = (caminho) => novo("svg", caminho);
 export const image = (caminho) => novo("image", caminho);
 export const list = (...a) => novo("list", a);
