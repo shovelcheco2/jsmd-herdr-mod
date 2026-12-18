@@ -8,13 +8,13 @@ import { alternarFiltro } from "../lib/filtro.js";
 // e por no máximo 30 s, só à mostra (`lib/confianca-do-mod.js`). Parado, nenhum timer e nenhum processo.
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, focused, keys, layout, openOverlay, panes, run, setAgentOrder, shared, terminals, theme, window } from "herdr";
+import { agents, checking, focused, keys, layout, openOverlay, panes, run, setAgentOrder, shared, terminals, theme, window } from "herdr";
 import { blocoDePasta, botao, contador, icone, iconeDoPrograma, marcaDeEstado, monograma, segurar, setasDoHistorico, translucida } from "./ui.js";
 import { barraEscondida } from "./borda.js";
 import { anelNoTopo, contaNoTopo } from "./pecas-contas.js";
 import { CHAVE_DOS_LIMITES_NO_TOPO, agentesPorConta, etiquetasDoTopo, limitesRecolhidos, ordenarPorUso } from "../lib/contas/apresentacao.js";
 import { catalogo } from "../lib/contas/config.js";
-import { CHAVES_DAS_CONTAS } from "../lib/contas-do-mod.js";
+import { CHAVES_DAS_CONTAS, leitorDasContas, publicarResumoDasContas } from "../lib/contas-do-mod.js";
 import { abrirMenuNovo } from "./novo.js";
 import {
   abrirCaptura, abrirConfiguracoes, abrirDialogoDaPasta, abrirMenuDaAba, assentarEspacoNovo, cena, filaDoEscopo, focarTerminal, irParaEscopo,
@@ -158,14 +158,24 @@ export class Topo {
     return historico;
   }
 
-  /** Voltar (-1) ou avançar (+1) no histórico de foco. */
   pairarNoLimite(id, dentro, cx) {
     const agora = dentro ? id : this.limiteSobMouse === id ? null : this.limiteSobMouse;
     if (agora === this.limiteSobMouse) return;
     this.limiteSobMouse = agora;
     cx.notify();
+    if (!dentro || checking() || leitorDasContas.lendo(id)) return;
+    const conta = catalogo().find((p) => p.id === id);
+    if ((conta?.proprio?.base ?? id) !== "claude") return;
+    const ultima = leitorDasContas.ver(id)?.lidoEm;
+    if (ultima != null && Date.now() - ultima < 15_000) return;
+    cx.spawn(async (cx) => {
+      await leitorDasContas.pedir([id]);
+      publicarResumoDasContas();
+      cx.notify();
+    });
   }
 
+  /** Voltar (-1) ou avançar (+1) no histórico de foco. */
   navegar(direcao) {
     const h = this.seguirFoco();
     const ida = pedirIda(h, direcao, vivos(), this.indo);
@@ -399,7 +409,7 @@ export class Topo {
         .bg(t.surface).border(1).border_color(t.border)
         .children(limites.map((e, i) => (recolhidos && i > 0
           ? anelNoTopo(t, e, () => mostrarJanela("contas"), { sobMouse: this.limiteSobMouse === e.id, aoPairar: (dentro, k) => this.pairarNoLimite(e.id, dentro, k) })
-          : contaNoTopo(t, e, () => mostrarJanela("contas")))))
+          : contaNoTopo(t, e, () => mostrarJanela("contas"), (dentro, k) => this.pairarNoLimite(e.id, dentro, k)))))
         .child(botao(t, { id: "recolher-limites", icone: recolhidos ? "chevron-left" : "chevron-right", tamanho: 22,
           dica: recolhidos ? "Mostrar os limites em detalhe" : "Recolher: só a conta mais usada agora fica em detalhe, as outras viram ícones com anel",
           aoClicar: () => publicar(CHAVE_DOS_LIMITES_NO_TOPO, { v: 1, recolhido: !recolhidos }) }))))

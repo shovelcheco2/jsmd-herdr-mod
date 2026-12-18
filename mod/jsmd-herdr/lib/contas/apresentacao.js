@@ -269,7 +269,7 @@ export function resumoParaShared(crachas, lidoEm, agora) {
     itens: crachas.filter((c) => c.visivel).map((c) => {
       const r = resumoDoCracha(c, agora);
       const barras = (c.barras ?? []).filter((b) => !b.extra && b.uso !== null).map((b) => ({ rotulo: b.rotulo, uso: b.uso, renova: b.renovaEm ?? null }));
-      return { id: c.id, nome: c.nome, uso: r.uso, esgotada: c.esgotada, esperaAte: c.esperaAte, renova: r.renova, barras, programa: c.programa ?? null, fundo: Boolean(c.fundo), selo: c.selo ?? null };
+      return { id: c.id, nome: c.nome, lidoEm: c.vistoEm ?? c.lidoEm, uso: r.uso, esgotada: c.esgotada, esperaAte: c.esperaAte, renova: r.renova, barras, programa: c.programa ?? null, fundo: Boolean(c.fundo), selo: c.selo ?? null };
     }),
   };
 }
@@ -296,8 +296,9 @@ export function quandoRenova(ms, agora) {
  */
 export function etiquetasDoTopo(resumo, agora) {
   const itens = Array.isArray(resumo?.itens) ? resumo.itens : [];
-  const lido = Number.isFinite(resumo?.lidoEm) ? ` · lido às ${horaCurta(resumo.lidoEm)}` : "";
   return itens.map((i) => {
+    const instante = i.lidoEm === undefined ? resumo.lidoEm : i.lidoEm;
+    const lido = Number.isFinite(instante) ? `lido às ${horaCurta(instante)}` : null;
     const barras = Array.isArray(i.barras) ? i.barras : [];
     const detalhe = barras.length
       ? barras.map((b) => `${b.rotulo} ${b.uso}%${b.renova && b.renova > agora ? ` (renova ${rotuloDaRenovacao(b.renova, agora)})` : ""}`).join(" · ")
@@ -312,9 +313,9 @@ export function etiquetasDoTopo(resumo, agora) {
       texto: i.uso === null ? "–" : `${i.uso}%`,
       renova: alerta && i.renova && i.renova > agora ? rotuloDaRenovacao(i.renova, agora) : null,
       linhas: barras.slice(0, 2).map((b) => ({ rotulo: nomeDaJanela(b.rotulo), uso: b.uso, renova: b.renova && b.renova > agora ? quandoRenova(b.renova, agora) : null })),
-      lido: Number.isFinite(resumo?.lidoEm) ? `lido às ${horaCurta(resumo.lidoEm)}` : null,
+      lido,
       icone: { id: i.id, nome: i.nome, programa: i.programa ?? null, fundo: Boolean(i.fundo), selo: i.selo ?? null },
-      dica: `${i.nome}: ${i.esgotada ? "esgotada · " : ""}${detalhe}${lido}. Clique para abrir Agentes.`,
+      dica: `${i.nome}: ${i.esgotada ? "esgotada · " : ""}${detalhe}${lido ? ` · ${lido}` : ""}. Clique para abrir Agentes.`,
     };
   });
 }

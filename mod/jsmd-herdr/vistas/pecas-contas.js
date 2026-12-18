@@ -85,11 +85,12 @@ function cartaoDoLimite(t, e) {
 const comCartao = (t, e, gatilho) => HoverCard.new(`cartao-limite-${e.id}`).open_delay(250).close_delay(120).trigger(gatilho).content(cartaoDoLimite(t, e));
 
 /** Uma conta nos limites do topo: ícone, as duas janelas em barras (5h em cima, mais grossa; semana embaixo) e o pior uso. */
-export function contaNoTopo(t, e, aoClicar) {
+export function contaNoTopo(t, e, aoClicar, aoPairar = () => {}) {
   const corDa = (uso) => (uso === null ? t.dim : corDoNivel(t, uso, e.esgotada));
   const [cima, baixo] = e.linhas;
   return comCartao(t, e, h_flex().id(`limite-${e.id}`).h(26).px(6).gap(6).rounded(13).items_center().flex_none().cursor_pointer()
     .hover((s) => s.bg(t.hover))
+    .on_hover(aoPairar)
     .on_click(aoClicar)
     .child(iconeDoProvedor(t, e.icone, 15))
     .when(e.linhas.length > 0, (el) => el.child(v_flex().gap(2)

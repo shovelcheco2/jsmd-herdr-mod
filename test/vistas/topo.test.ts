@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { usarPlugins } from "../../mod/jsmd-herdr/lib/registro.js";
 import { TODOS } from "../plugins.ts";
 import JsmdHerdr from "../../mod/jsmd-herdr/main.js";
-import { achar, apertar, clicar, estilo, passar, soltar, texto, todos } from "../calco/gpui-kit.js";
+import { leitorDasContas } from "../../mod/jsmd-herdr/lib/contas-do-mod.js";
+import { entrar, sair, achar, apertar, clicar, estilo, passar, soltar, texto, todos } from "../calco/gpui-kit.js";
 import { comandar, definirJanela, definirLayout, fx, zerar } from "../calco/herdr.js";
 import { ACOES } from "../../mod/jsmd-herdr/lib/teclas.js";
 import { aba, espaco } from "./cena.ts";
@@ -23,6 +24,25 @@ const claude = { key: "claude", name: "Claude Code", icon: null, tint: false, ti
 const zsh = { key: "shell", name: "zsh", icon: null, tint: false, tile: null, color: null, shell: true, agent: false };
 
 describe("topo", () => {
+  it("atualiza a sessão do Claude no anel sem repetir a consulta ao voltar logo depois", async () => {
+    leitorDasContas.zerar();
+    fx.compartilhado["jsmd-herdr.limitesTopo"] = { v: 1, recolhido: true };
+    fx.compartilhado["jsmd-herdr.contas"] = { itens: [
+      { id: "codex", nome: "Codex", uso: 10, barras: [] },
+      { id: "claude", nome: "Claude", uso: 90, barras: [{ rotulo: "5h", uso: 90 }] },
+    ] };
+    fx.responder = () => ({ code: 0, stdout: JSON.stringify({ result: "Current session: 98% used · 3h 55m of 5h\nCurrent week (all models): 17% used" }), stderr: "" });
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    entrar(m.render(), "limite-claude", m.cx);
+    await m.assentar();
+    expect(texto(achar(m.ultimo(), "limite-claude"))).toContain("98");
+    sair(m.ultimo(), "limite-claude", m.cx);
+    entrar(m.ultimo(), "limite-claude", m.cx);
+    await m.assentar();
+    expect(fx.chamadas.exec.filter((c: any) => c.args.includes("/usage"))).toHaveLength(1);
+    leitorDasContas.zerar();
+  });
+
   it("mostra o espaço à mostra e as abas dele; o clique escolhe a aba", () => {
     const m = montar(JsmdHerdr, { props: { view: "topo" } });
     const a = m.render();
