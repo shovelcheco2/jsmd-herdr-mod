@@ -99,17 +99,17 @@ export function contaNoTopo(t, e, aoClicar) {
     .when(Boolean(e.renova), (el) => el.child(mono(div().text_color(t.muted), 11).child(`· ${e.renova}`))));
 }
 
-/** A conta com os limites recolhidos: o ícone num anel que enche com o pior uso; com o mouse em cima, o número no lugar do ícone. */
 export function anelNoTopo(t, e, aoClicar, { sobMouse = false, aoPairar = () => {} } = {}) {
-  const cor = e.uso === null ? t.dim : corDoNivel(t, e.uso, e.esgotada);
+  const uso = e.linhas.find((linha) => linha.rotulo === "5h")?.uso ?? null;
+  const cor = uso === null ? t.dim : corDoNivel(t, uso);
   const miolo = sobMouse
-    ? mono(div().text_color(cor).font_weight(700), e.uso === 100 ? 8.5 : 10).child(e.uso === null ? "–" : String(e.uso))
+    ? mono(div().text_color(cor).font_weight(700), uso === 100 ? 8.5 : 10).child(uso === null ? "–" : String(uso))
     : iconeDoProvedor(t, e.icone, 13);
   return comCartao(t, e, div().id(`limite-${e.id}`).relative().size(26).flex_none().rounded(13).cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_hover(aoPairar)
     .on_click(aoClicar)
     .child(div().absolute().top(1).left(1).size(24).child(svg(icone("anel/trilho")).size(24).text_color(t.border)))
-    .child(div().absolute().top(1).left(1).size(24).child(svg(icone(anelDoUso(e.uso))).size(24).text_color(cor)))
+    .child(div().absolute().top(1).left(1).size(24).child(svg(icone(anelDoUso(uso))).size(24).text_color(cor)))
     .child(div().absolute().top(5).left(5).size(16).flex().items_center().justify_center().child(miolo)));
 }
