@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usarPlugins } from "../../mod/jsmd-herdr/lib/registro.js";
 import { TODOS } from "../plugins.ts";
 import JsmdHerdr from "../../mod/jsmd-herdr/main.js";
@@ -24,6 +24,40 @@ const claude = { key: "claude", name: "Claude Code", icon: null, tint: false, ti
 const zsh = { key: "shell", name: "zsh", icon: null, tint: false, tile: null, color: null, shell: true, agent: false };
 
 describe("topo", () => {
+  it("suspende as consultas sem foco e só atualiza o topo visível", async () => {
+    leitorDasContas.zerar();
+    const pedir = vi.spyOn(leitorDasContas, "pedir").mockResolvedValue(undefined);
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    try {
+      fx.agentes = [{ ...agente("term-t1", "s1", "working"), tab: "t1", program: claude }];
+      definirJanela({ active: false });
+      m.render();
+      await m.avancar(10_000);
+      expect(pedir).not.toHaveBeenCalled();
+      m.mostrar();
+      await m.assentar();
+      expect(pedir).toHaveBeenCalledTimes(1);
+      m.esconder("aba");
+      await m.avancar(10_000);
+      expect(pedir).toHaveBeenCalledTimes(1);
+      m.mostrar();
+      await m.assentar();
+      expect(pedir).toHaveBeenCalledTimes(2);
+    } finally {
+      pedir.mockRestore();
+      await m.fechar();
+      leitorDasContas.zerar();
+    }
+  });
+
+  it.each([[19, "19%"], [0, "0%"], [null, "–"]])("mostra a sessão de %s ao lado das barras mesmo com 57% na semana", (uso, esperado) => {
+    const barras = [{ rotulo: "7d", uso: 57 }];
+    if (uso !== null) barras.unshift({ rotulo: "5h", uso });
+    fx.compartilhado["jsmd-herdr.contas"] = { itens: [{ id: "claude", nome: "Claude", uso: 57, barras }] };
+    const m = montar(JsmdHerdr, { props: { view: "topo" } });
+    expect(texto(achar(m.render(), "limite-claude")).split(" ").at(-1)).toBe(esperado);
+  });
+
   it("atualiza a sessão do Claude no anel sem repetir a consulta ao voltar logo depois", async () => {
     leitorDasContas.zerar();
     fx.compartilhado["jsmd-herdr.limitesTopo"] = { v: 1, recolhido: true };

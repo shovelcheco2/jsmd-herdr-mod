@@ -5,16 +5,18 @@ import { alternarFiltro } from "../lib/filtro.js";
 // clicável tem dica. É também quem atende as teclas (`comando`) e quem mantém a fila e o escopo coerentes a cada desenho.
 // Só lê o que o herdr já mantém vivo: nenhuma leitura de arquivo. A exceção é o codex na subida (D77): enquanto um
 // codex sem estado está aberto, o `topo` lê a tela dele (`hc read`) atrás do diálogo de confiança da pasta, a cada 2 s
-// e por no máximo 30 s, só à mostra (`lib/confianca-do-mod.js`). Parado, nenhum timer e nenhum processo.
+// e por no máximo 30 s, só à mostra (`lib/confianca-do-mod.js`). A outra são os limites das contas em uso: com algum
+// agente trabalhando e a janela ativa, o timer de 5 s marca e o desenho relê (o Codex a cada 5 s, quem abre processo
+// ou usa a rede a cada 30 s). Parado, o timer não pede desenho e nenhum processo sai.
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, checking, focused, keys, layout, openOverlay, panes, run, setAgentOrder, shared, terminals, theme, window } from "herdr";
 import { blocoDePasta, botao, contador, icone, iconeDoPrograma, marcaDeEstado, monograma, segurar, setasDoHistorico, translucida } from "./ui.js";
 import { barraEscondida } from "./borda.js";
 import { anelNoTopo, contaNoTopo } from "./pecas-contas.js";
-import { CHAVE_DOS_LIMITES_NO_TOPO, agentesPorConta, etiquetasDoTopo, limitesRecolhidos, ordenarPorUso } from "../lib/contas/apresentacao.js";
+import { CHAVE_DOS_LIMITES_NO_TOPO, agentesPorConta, idsParaLer, etiquetasDoTopo, limitesRecolhidos, ordenarPorUso } from "../lib/contas/apresentacao.js";
 import { catalogo } from "../lib/contas/config.js";
-import { CHAVES_DAS_CONTAS, leitorDasContas, publicarResumoDasContas } from "../lib/contas-do-mod.js";
+import { CHAVES_DAS_CONTAS, lerConfigDasContas, leitorDasContas, publicarResumoDasContas } from "../lib/contas-do-mod.js";
 import { abrirMenuNovo } from "./novo.js";
 import {
   abrirCaptura, abrirConfiguracoes, abrirDialogoDaPasta, abrirMenuDaAba, assentarEspacoNovo, cena, filaDoEscopo, focarTerminal, irParaEscopo,
@@ -112,7 +114,7 @@ function vivos() {
 }
 
 export class Topo {
-  init() {
+  init(_props, cx) {
     this.memoria = {};
     this.snapshotsEspacos = [];
     this.indo = null; // voltar/avançar pedido, até o foco chegar (lib/historico.js `pedirIda`)
@@ -120,6 +122,39 @@ export class Topo {
     this.sob = null; // a aba sob o mouse (mostra o ×)
     this.arrasto = null; // { tipo: "aba", id, alvo, movendo, origem }
     migrarSePreciso();
+    this.relerLimites = !checking();
+    if (!checking()) cx.timer.every(5_000, (k) => {
+      if (!this.trabalhando || !window()?.visible || !window()?.active) return;
+      this.relerLimites = true;
+      k.notify();
+    });
+  }
+
+  atualizarLimites(cx, emUso) {
+    if (!this.relerLimites || !emUso.size || !window()?.visible || !window()?.active) return;
+    this.relerLimites = false;
+    const agora = Date.now();
+    const contas = catalogo();
+    const ids = new Set(idsParaLer(lerConfigDasContas()));
+    const pendentes = [];
+    for (const conta of contas) {
+      const { id } = conta;
+      if (!ids.has(id) || leitorDasContas.lendo(id)) continue;
+      const anterior = leitorDasContas.ver(id);
+      // Leitores que abrem um processo ou usam a rede precisam de um intervalo maior.
+      const local = (conta.proprio?.base ?? id) === "codex";
+      const intervalo = anterior?.aviso || !emUso.has(id) ? 120_000 : local ? 5_000 : 30_000;
+      if (!anterior || agora - anterior.lidoEm >= intervalo) pendentes.push(id);
+    }
+    if (!pendentes.length) return;
+    cx.spawn(async (k) => {
+      await leitorDasContas.pedir(pendentes, () => {
+        // Na primeira rodada, preserve o resumo salvo até todas as contas terem uma leitura.
+        if (pendentes.some((id) => !leitorDasContas.ver(id))) return;
+        publicarResumoDasContas();
+        k.notify();
+      });
+    });
   }
 
   // Tudo o que o desenho precisa manter em dia: fila, repositórios, escopo, espaço novo e a ordem dos agentes do herdr.
@@ -290,6 +325,10 @@ export class Topo {
     const deFora = itensFora(fila.itens, c.escopo, (_id, it) => pastaDoItem(c, it));
     const fora = deFora.length;
     const emUso = agentesPorConta(ags.map((a) => ({ programa: a.program?.key, proprio: programaDe(a.program, a.address)?.proprio ?? null })), catalogo());
+    const trabalhando = ags.some((a) => a.status === "working");
+    if (trabalhando !== this.trabalhando && !checking()) this.relerLimites = true;
+    this.trabalhando = trabalhando;
+    this.atualizarLimites(cx, emUso);
     const limites = ordenarPorUso(etiquetasDoTopo(shared(CHAVES_DAS_CONTAS.resumo), Date.now()), emUso);
     const recolhidos = limitesRecolhidos(shared(CHAVE_DOS_LIMITES_NO_TOPO));
     const foraCont = contar(deFora);

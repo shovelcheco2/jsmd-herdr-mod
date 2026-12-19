@@ -4,6 +4,10 @@ Um mod do [herdr-app](https://herdr.dev) para trabalhar com vários agentes de c
 uma fila do que precisa de você, janelas de arquivos e git, e um gestor que divide um épico em tickets para
 trabalhadores sobre o `hc`. Sem daemon e sem processo residente: parado, o mod não roda nada.
 
+Este repositório é um fork de [JoaoMiranda11/jsmd-herdr-mod](https://github.com/JoaoMiranda11/jsmd-herdr-mod). A
+branch `limites-no-topo` acrescenta os limites das contas no topo da janela, o filtro de sessões da barra lateral e a
+escolha de pasta no `+`. As versões dela saem como pré-releases `v0.4.1-limites.N`.
+
 As regras para quem trabalha aqui (pessoa ou agente) estão em [AGENTS.md](AGENTS.md).
 
 ## O que faz

@@ -84,10 +84,15 @@ function cartaoDoLimite(t, e) {
 /** O gatilho com o cartão: abre com o mouse parado em cima, fecha ao sair. */
 const comCartao = (t, e, gatilho) => HoverCard.new(`cartao-limite-${e.id}`).open_delay(250).close_delay(120).trigger(gatilho).content(cartaoDoLimite(t, e));
 
-/** Uma conta nos limites do topo: ícone, as duas janelas em barras (5h em cima, mais grossa; semana embaixo) e o pior uso. */
+const linhaDaSessao = (e) => e.linhas.find((linha) => linha.rotulo === "5h");
+
+/** Uma conta nos limites do topo: ícone, as duas janelas em barras (5h em cima, mais grossa; semana embaixo) e o uso da sessão. */
 export function contaNoTopo(t, e, aoClicar, aoPairar = () => {}) {
-  const corDa = (uso) => (uso === null ? t.dim : corDoNivel(t, uso, e.esgotada));
-  const [cima, baixo] = e.linhas;
+  const corDa = (uso) => (uso === null ? t.dim : corDoNivel(t, uso));
+  const semana = e.linhas.find((linha) => linha.rotulo === "Semana");
+  const sessao = linhaDaSessao(e);
+  const [cima, baixo] = sessao || semana ? [sessao, semana] : e.linhas;
+  const uso = sessao || semana ? sessao?.uso ?? null : e.uso;
   return comCartao(t, e, h_flex().id(`limite-${e.id}`).h(26).px(6).gap(6).rounded(13).items_center().flex_none().cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_hover(aoPairar)
@@ -96,12 +101,12 @@ export function contaNoTopo(t, e, aoClicar, aoPairar = () => {}) {
     .when(e.linhas.length > 0, (el) => el.child(v_flex().gap(2)
       .child(barrinha(t, cima?.uso ?? null, corDa(cima?.uso ?? null), 4))
       .child(barrinha(t, baixo?.uso ?? null, corDa(baixo?.uso ?? null), 2))))
-    .child(mono(div().text_color(corDa(e.uso)).font_weight(600), 11).child(e.texto))
+    .child(mono(div().text_color(corDa(uso)).font_weight(600), 11).child(uso === null ? "–" : `${uso}%`))
     .when(Boolean(e.renova), (el) => el.child(mono(div().text_color(t.muted), 11).child(`· ${e.renova}`))));
 }
 
 export function anelNoTopo(t, e, aoClicar, { sobMouse = false, aoPairar = () => {} } = {}) {
-  const uso = e.linhas.find((linha) => linha.rotulo === "5h")?.uso ?? null;
+  const uso = linhaDaSessao(e)?.uso ?? null;
   const cor = uso === null ? t.dim : corDoNivel(t, uso);
   const miolo = sobMouse
     ? mono(div().text_color(cor).font_weight(700), uso === 100 ? 8.5 : 10).child(uso === null ? "–" : String(uso))
