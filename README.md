@@ -8,6 +8,14 @@ Este repositório é um fork de [JoaoMiranda11/jsmd-herdr-mod](https://github.co
 branch `limites-no-topo` acrescenta os limites das contas no topo da janela, o filtro de sessões da barra lateral e a
 escolha de pasta no `+`. As versões dela saem como pré-releases `v0.4.1-limites.N`.
 
+![Janela do herdr-app com o mod: barra lateral com pastas e sessões, abas no topo e o uso do Claude e do Codex no canto direito](docs/janela.png)
+
+| Limites no topo | Recolhidos em anéis |
+| --- | --- |
+| ![Uso de 5 h e da semana do Claude e do Codex em barras no topo](docs/limites.png) | ![Claude em barra e Codex num anel ao lado da seta](docs/limites-recolhidos.png) |
+| **Filtro de sessões** | **Só sessões abertas** |
+| ![Menu do funil com Todas, Abertas e Trabalhando](docs/filtro-menu.png) | ![Barra lateral com o funil ligado, sem os espaços sem sessão](docs/filtro.png) |
+
 As regras para quem trabalha aqui (pessoa ou agente) estão em [AGENTS.md](AGENTS.md).
 
 ## O que faz
