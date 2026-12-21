@@ -1,3 +1,5 @@
+import { Subagentes } from "../subagentes/barra.js";
+import { assemble, ativos, countNodes, estados, metadataLabel } from "../subagentes/tree.js";
 import { alternarFiltro, escolherFiltro, filtroAtual, modos } from "../lib/filtro.js";
 // Barra lateral, de cima para baixo: cabeçalho (o logo jsmd, voltar e avançar, o que os plugins põem ali, como o dos
 // pets, e a engrenagem das configurações), o escopo ("Mostrando: …" com o `+` que cria pasta ou espaço, e a lista das pastas), as pastas com os espaços,
@@ -91,6 +93,7 @@ async function escolherPastaDoEspaco(p) {
 export class Barra {
   /** `vigiaDeLimites`: a barra do layout arma a vigia dos limites; a Espiar passa false. */
   init(_p, cx, { vigiaDeLimites = true } = {}) {
+    this.subagentes = new Subagentes();
     this.relogio = criarPeriodico({ intervaloMs: 60_000, ler: async () => Date.now() });
     this.relogio.armar(cx);
     if (vigiaDeLimites) armarVigiaDosLimites(cx, this);
@@ -412,10 +415,13 @@ export class Barra {
           estadoDoFilho(term, agentePorEndereco.get(term.address), itemDe.get(term.address), estadoNosso) === "working"));
       }
     }
+    const metadados = this.subagentes.metadata(terms, cx);
+    const internos = new Map(assemble(agentesPrincipais, terms, metadados).map(no =>
+      [no.address, modo === "trabalhando" ? ativos(no.children) : no.children]));
     const agentesDe = (idEspaco, s = porId.get(idEspaco)) => {
       const ocultas = s ? abasGuardadasDe(s) : new Set();
       return agentesOrdenados.filter((a) => a.space === idEspaco && !ocultas.has(a.tab)
-        && (modo !== "trabalhando" || estadoNosso(itemDe.get(a.address), a) === "working" || filhosPorPai.get(a.address)?.length));
+        && (modo !== "trabalhando" || estadoNosso(itemDe.get(a.address), a) === "working" || internos.get(a.address)?.length || filhosPorPai.get(a.address)?.length));
     };
     const repoDe = (s) => {
       const r = c.info.get(s.id)?.repo;
@@ -433,15 +439,17 @@ export class Barra {
       const evEspaco = eventos(`espaco:${s.id}`, { arrastavel: false });
       const evAgente = eventos(chaveAlvo, { arrastavel: !a.confianca && !a.remoto }); // quem não é agente não entra na ordem do herdr
       const filhos = filhosPorPai.get(a.address) ?? [];
-      const temFilhos = filhos.length > 0;
+      const subagentes = internos.get(a.address) ?? [];
+      const total = filhos.length + countNodes(subagentes);
+      const temFilhos = total > 0;
       // O filho promovido tem linha de agente; o botão direito dela oferece voltar para baixo do pai, se ele vive.
       const paiTerm = c.filhos.promovidos.includes(a.address) ? arvoreFilhos.porEndereco.get(arvoreFilhos.porEndereco.get(a.address)?.parent) : null;
       const promovidoDe = paiTerm ? nomeDoFilho(paiTerm, agentePorEndereco.get(paiTerm.address)) : null;
       const dobrado = temFilhos && paiDobrado(c.filhos, a.address);
-      const urgenteFilhos = temFilhos && dobrado ? maisUrgente(estadosDosFilhos(filhos)) : null;
+      const urgenteFilhos = temFilhos && dobrado ? maisUrgente(estadosDosFilhos(filhos).concat(estados(subagentes))) : null;
       const dicaDobrar = dobrado
-        ? `Expandir chats filhos (${filhos.length})`
-        : `Recolher chats filhos (${filhos.length})`;
+        ? `Expandir ${subagentes.length ? "subagentes" : "chats filhos"} (${total})`
+        : `Recolher ${subagentes.length ? "subagentes" : "chats filhos"} (${total})`;
       // A linha tem um só ícone. O primeiro plugin que o desenhar ocupa o lugar do programa.
       let icone;
       for (const { f } of a.remoto ? [] : contribuicoes.iconeDoAgente) {
@@ -484,7 +492,9 @@ export class Barra {
           } else run("terminal.kill", { terminal: a.address });
         },
         filhos: temFilhos ? {
-          n: filhos.length,
+          n: total,
+          internos: subagentes.length,
+          modelo: subagentes.length ? metadataLabel(metadados[a.address] ?? {}) : "",
           dobrado,
           urgenteFilhos,
           dicaDobrar,
@@ -493,7 +503,7 @@ export class Barra {
             mudarFilhos((e) => alternarDobrarFilhos(e, a.address));
           },
         } : null,
-        aoDireito: temFilhos
+        aoDireito: filhos.length
           ? (_e, k) => {
             k.stop_propagation();
             abrirMenuFilhosDoPai({ address: a.address, n: filhos.length, dobrado, nome, tab: a.tab });
@@ -547,7 +557,9 @@ export class Barra {
           },
         });
       });
-      return [linha, blocoFilhos(t, a.address, recuo, linhasF)];
+      const linhas = [linha, ...subagentes.flatMap(no => this.subagentes.row(no, 1, recuo, t, s.id))];
+      if (linhasF.length) linhas.push(blocoFilhos(t, a.address, recuo, linhasF));
+      return linhas;
     });
     const filaNoEspaco = (idEspaco, idsExtra = []) => {
       const ids = new Set([idEspaco, ...idsExtra]);
@@ -558,17 +570,15 @@ export class Barra {
       const chave = c.info.get(s.id)?.chave;
       const ags = agentesDe(s.id, s);
       const wtIds = worktrees.map((w) => w.id);
-      const nFilhos = ags.reduce((n, ag) => n + (filhosPorPai.get(ag.address)?.length ?? 0), 0);
+      const nFilhos = ags.reduce((n, ag) => n + countNodes(internos.get(ag.address) ?? []) + (filhosPorPai.get(ag.address)?.length ?? 0), 0);
       const agsOcultos = ags.length + nFilhos + wtIds.reduce((n, id) => n + agentesDe(id).length, 0);
       // guardadas e arquivadas também somem com o espaço recolhido
       const podeDobrar = agsOcultos > 0 || worktrees.length > 0 || (s.tabs ?? []).some((tab) => tab.settled)
         || Boolean(chave && (c.arquivadas.porEspaco[chave] ?? []).length);
       const dobrado = podeDobrar && chave && fechado(chave);
       const itensEsp = filaNoEspaco(s.id, wtIds);
-      const estadosFilhosEsp = ags.flatMap((ag) => (filhosPorPai.get(ag.address) ?? []).map(({ term }) => {
-        const agF = agentePorEndereco.get(term.address);
-        return estadoDoFilho(term, agF, itemDe.get(term.address), estadoNosso);
-      }));
+      const estadosFilhosEsp = ags.flatMap(ag => estadosDosFilhos(filhosPorPai.get(ag.address) ?? [])
+        .concat(estados(internos.get(ag.address) ?? [])));
       const urgente = dobrado ? maisUrgente(ags.concat(wtIds.flatMap((id) => agentesDe(id)))
         .map((a) => estadoNosso(itemDe.get(a.address), a)).concat(estadosFilhosEsp)) : null;
       const nNotif = itensEsp.length;

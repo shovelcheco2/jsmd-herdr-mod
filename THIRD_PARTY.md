@@ -193,3 +193,12 @@ executado.
 - `mod/jsmd-herdr/icones/jsmd.svg` é o símbolo da marca do próprio autor (joaosm.dev), copiado de
   `jsmd-docs/src/assets/brand/simbolo.svg` (commit `7a61efc`) só com o título trocado. Não é de terceiros; fica aqui
   para a origem ficar escrita.
+
+## Agents View
+
+A pasta `mod/jsmd-herdr/subagentes/` adapta a árvore, a descoberta de sessões e o leitor do
+[Agents View](https://github.com/abduncan/herdr-mods/tree/232ee863b7e33c2650dd8535b3fd699cd64350de/agents-view/mods/agent-tree)
+de abduncan, commit `232ee863b7e33c2650dd8535b3fd699cd64350de`. O fork integra a árvore à barra do jsmd-herdr,
+identifica conversas reabertas do Codex e exibe a saída em uma aba de leitura.
+
+[Apache-2.0](mod/jsmd-herdr/licencas/herdr-app-LICENSE) e [avisos de atribuição](mod/jsmd-herdr/licencas/agents-view-NOTICE).

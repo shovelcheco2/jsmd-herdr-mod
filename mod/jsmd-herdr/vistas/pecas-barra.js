@@ -128,7 +128,12 @@ export function linhaAgente(t, {
 }) {
   const id = `agente-${a.address}`;
   const temFilhos = Boolean(filhos?.n);
-  return comArrasto(h_flex().id(id).relative().h(26).flex_none().pl(recuo).pr(temFilhos ? 4 : 6).gap(temFilhos ? 6 : 8).items_center().rounded(7).text_size(12)
+  const internos = Boolean(filhos?.internos);
+  const dobrar = el => el.child(botao(t, {
+    id: `dobrar-filhos-${a.address}`, icone: filhos.dobrado ? "chevron-right" : "chevron-down", tamanho: 18,
+    dica: filhos.dicaDobrar, aoClicar: filhos.aoDobrar,
+  }));
+  return comArrasto(h_flex().id(id).relative().h(filhos?.modelo ? 36 : 26).flex_none().pl(filhos?.internos ? Math.max(0, recuo - 24) : recuo).pr(temFilhos ? 4 : 6).gap(temFilhos ? 6 : 8).items_center().rounded(7).text_size(12)
     .text_color(a.focused ? t.foreground : t.muted).cursor_pointer()
     .when(Boolean(a.focused), (el) => el.bg(t.hover))
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -138,19 +143,19 @@ export function linhaAgente(t, {
     .on_click(aoClicar)
     .when(Boolean(aoDireito), (el) => el.on_mouse_down("right", aoDireito))
     .when(Boolean(realce?.linha), (el) => el.child(linhaDeQueda(t, `queda-${id}`, realce.linha)))
+    .when(internos, dobrar)
     .child(icone ?? iconeDoPrograma(t, programaDe(a.program, a.address), 14))
-    .child(div().flex_1().min_w(0).truncate().child(nome))
+    .child(v_flex().flex_1().min_w(0).line_height(1.2)
+      .child(div().w_full().min_w(0).truncate().child(nome))
+      .when(Boolean(filhos?.modelo), el => el.child(div().w_full().truncate().text_size(11).text_color(t.muted).child(filhos.modelo))))
     .when(temFilhos && filhos.dobrado && Boolean(filhos.urgenteFilhos), (el) => el.child(div().id(`urgente-filhos-${a.address}`).flex_none()
       .child(marcaDeEstado(t, filhos.urgenteFilhos, 6))))
-    .when(temFilhos && filhos.dobrado, (el) => el.child(div().id(`chip-filhos-${a.address}`).h(15).px(4).flex_none().rounded(6).bg(t.raised)
-      .text_size(10).text_color(t.muted).tooltip(`${filhos.n} chats filhos ocultos`).child(String(filhos.n))))
+    .when(temFilhos && Boolean(filhos.internos || filhos.dobrado), (el) => el.child(div().id(`chip-filhos-${a.address}`).h(15).px(4).flex_none().rounded(6).bg(t.raised)
+      .text_size(10).text_color(t.muted).tooltip(`${filhos.n} subagentes`).child(String(filhos.n))))
     // o Remote Control não informa estado: sem marca (um anel "parado" diria o que não se sabe)
     .when(!a.remoto, (el) => el.child(div().id(`estado-${a.address}`).flex_none().child(marcaDeEstado(t, estado, 7))))
     .when(sobre, (el) => el.child(botao(t, { id: `fechar-${a.address}`, icone: "close", dica: "Fechar o terminal", tamanho: 18, aoClicar: aoFechar })))
-    .when(temFilhos && Boolean(filhos.aoDobrar), (el) => el.child(botao(t, {
-      id: `dobrar-filhos-${a.address}`, icone: filhos.dobrado ? "chevron-right" : "chevron-down", tamanho: 18,
-      dica: filhos.dicaDobrar, aoClicar: filhos.aoDobrar,
-    })));
+    .when(!internos && Boolean(filhos?.aoDobrar), dobrar);
 }
 
 /**

@@ -1,0 +1,18 @@
+herdr-mods
+Copyright 2026 abduncan
+
+This product includes software from the Herdr desktop app
+(https://github.com/herdrdev/herdr-app), licensed under the Apache License,
+Version 2.0:
+
+- agent-sidebar/layouts/agent-sidebar.json is a modified copy of Herdr's
+  shipped `main` layout (0.1.20).
+- agent-sidebar/mods/sheet-side-filter/ is a modified copy of Herdr's shipped
+  `sheet-side` sidebar mod. Changes: a search box that opens
+  agent-search, spaces that expand to list their sessions, status filter chips
+  on the agents list, and a sub-agents button on Claude rows.
+- agents-view/mods/agent-tree/ is a modified copy of Herdr's shipped `agents`
+  mod (0.1.20). Changes: expandable helper trees for Claude Code and Codex
+  agents, model and reasoning-effort labels, and read-only helper output.
+- agents-view/mods/agent-tree-toast/ is a modified copy of Herdr's shipped
+  `toast` mod (0.1.20). Changes: completion notices lead with the task name.

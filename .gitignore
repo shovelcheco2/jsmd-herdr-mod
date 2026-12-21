@@ -10,3 +10,9 @@ refs/
 # Escritos pelo herdr-app (gpui-shell) na pasta do mod, para o editor; não são do projeto.
 mod/**/gpui-kit.d.ts
 mod/**/jsconfig.json
+
+AGENTS.md
+CLAUDE.md
+HANDOFF.md
+__pycache__/
+*.pyc

@@ -7,6 +7,7 @@ import { publicar } from "./lib/publicar.js";
 import { escolherVista, lerComando, ehPara } from "./lib/roteador.js";
 import { registro } from "./lib/registro.js";
 import { Topo } from "./vistas/topo.js";
+import { HelperDetails } from "./subagentes/leitura.js";
 import { Barra } from "./vistas/barra.js";
 import { Borda } from "./vistas/borda.js";
 import { Espiar } from "./vistas/espiar.js";
@@ -50,6 +51,11 @@ export default class JsmdHerdr extends View {
   init(_dado, cx) {
     // o primeiro argumento do init vem vazio: os props do bloco estão em props()
     const p = props() ?? {};
+    if (p.helper) {
+      this.vista = new HelperDetails();
+      this.vista.init(p, cx);
+      return;
+    }
     // A casa que vinha do nome antigo (agentshift): o estado passa ao nome novo antes de a vista ler. Depois da
     // primeira vez, são só leituras sem efeito.
     if (!checking()) migrarChavesAntigas({ ler: shared, publicar });

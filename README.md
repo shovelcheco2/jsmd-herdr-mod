@@ -1,22 +1,30 @@
 # jsmd-herdr
 
-Um mod do [herdr-app](https://herdr.dev) para trabalhar com vários agentes de código: pastas de espaços como escopo,
-uma fila do que precisa de você, janelas de arquivos e git, e um gestor que divide um épico em tickets para
-trabalhadores sobre o `hc`. Sem daemon e sem processo residente: parado, o mod não roda nada.
+[![Versão](https://img.shields.io/github/v/release/shovelcheco2/jsmd-herdr-mod?include_prereleases&label=vers%C3%A3o)](https://github.com/shovelcheco2/jsmd-herdr-mod/releases)
+[![Plataforma](https://img.shields.io/badge/plataforma-Herdr-informational)](#requisitos)
+[![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 
-Este repositório é um fork de [JoaoMiranda11/jsmd-herdr-mod](https://github.com/JoaoMiranda11/jsmd-herdr-mod). A
-branch `limites-no-topo` acrescenta os limites das contas no topo da janela, o filtro de sessões da barra lateral e a
-escolha de pasta no `+`. As versões dela saem como pré-releases `v0.4.1-limites.N`.
+O jsmd-herdr organiza sessões de trabalho no [Herdr](https://herdr.dev). Você pode agrupar espaços em pastas, acompanhar agentes e subagentes e ver o consumo das contas na mesma janela.
 
 ![Janela do herdr-app com o mod: barra lateral com pastas e sessões, abas no topo e o uso do Claude e do Codex no canto direito](docs/janela.png)
+
+## O que muda neste fork
+
+A branch `limites-no-topo` parte da [v0.4.0 do jsmd-herdr original](https://github.com/JoaoMiranda11/jsmd-herdr-mod/tree/685512e). As mudanças saem como [pré-releases](https://github.com/shovelcheco2/jsmd-herdr-mod/releases).
+
+- **Subagentes na barra lateral.** Expanda a seta da conversa para ver os subagentes do Codex e do Claude Code, com contador, estado e modelo quando disponível. Clique em um deles para acompanhar a saída em uma aba de leitura. O agente principal continua no controle
+- **Limites no topo.** Veja o uso de 5 horas e da semana, com a conta mais usada em destaque. Recolha as barras em anéis para economizar espaço. O anel e o percentual mostram o uso de 5 horas
+- **Atualização do consumo.** Passe o mouse para ver os detalhes e atualizar os dados. Enquanto um agente trabalha com a janela ativa, o topo consulta o Codex a cada 5 segundos e os provedores que usam rede ou processos externos a cada 30 segundos
+- **Filtro de sessões.** Clique no funil ou use `Ctrl+Alt+F` para alternar entre todas as sessões e o último filtro. Com o botão direito, escolha **Abertas** ou **Trabalhando**. Ao desligar o filtro, as pastas voltam à organização anterior
+- **Escolha da pasta.** O botão `+` de uma pasta pergunta onde criar o espaço. Com Zenity e uma regra de caminho local, o seletor abre nesse diretório
+
+![Dois subagentes em execução, com ícones de estado e o modelo abaixo de cada nome](docs/subagentes.png)
 
 | Limites no topo | Recolhidos em anéis |
 | --- | --- |
 | ![Uso de 5 h e da semana do Claude e do Codex em barras no topo](docs/limites.png) | ![Claude em barra e Codex num anel ao lado da seta](docs/limites-recolhidos.png) |
 | **Filtro de sessões** | **Só sessões abertas** |
 | ![Menu do funil com Todas, Abertas e Trabalhando](docs/filtro-menu.png) | ![Barra lateral com o funil ligado, sem os espaços sem sessão](docs/filtro.png) |
-
-As regras para quem trabalha aqui (pessoa ou agente) estão em [AGENTS.md](AGENTS.md).
 
 ## O que faz
 
@@ -52,9 +60,25 @@ As regras para quem trabalha aqui (pessoa ou agente) estão em [AGENTS.md](AGENT
 Sem daemon e sem processo residente: o que está escondido não lê nem anima nada, salvo o uso dos agentes que podem
 avisar de limite, lido a cada 5 min enquanto algum limiar está ligado.
 
-## Usar
+## Instalação
 
-Na barra lateral, clique no funil ao lado do seletor de pastas para mostrar apenas sessões abertas. O botão direito permite escolher **Todas**, **Abertas** ou **Trabalhando**. O filtro lembra a última escolha e mantém a organização das pastas. Com as teclas do mod instaladas, use `Ctrl+Alt+F` para alternar.
+Baixe o código da [pré-release](https://github.com/shovelcheco2/jsmd-herdr-mod/releases) ou clone o fork. Na pasta do projeto, execute o instalador com `--teclas` para incluir os atalhos.
+
+```sh
+node instalar.ts --casa "$HOME/.config/herdr-app" --casa-do-usuario --teclas
+```
+
+Selecione o layout `jsmd-herdr-mod` no Herdr. Em um layout personalizado, a tecla precisa estar na seção correspondente de `keys.json`. A ação de `ctrl-alt-f` é `jsmd-herdr.topo.filtro` e depende da vista `topo` do jsmd-herdr.
+
+### Subagentes e privacidade
+
+A leitura usa Python 3.9 ou superior com a biblioteca padrão. O mod consulta os registros locais do Herdr e as sessões em `~/.claude` e `~/.codex`. A saída pode conter caminhos, comandos e trechos de arquivos. O leitor não envia esses dados pela rede.
+
+A aba mostra o trecho recente da saída. Role para cima para pausar o acompanhamento e clique em **Ir ao fim** ou **Nova saída** para retomá-lo. O botão direito copia um bloco. Fechar a aba mantém o subagente em execução.
+
+A descoberta depende dos formatos locais dos aplicativos. Sessões remotas e conversas que o mod não consegue identificar podem ficar de fora. Os chats filhos com terminal próprio mantêm os controles originais do jsmd-herdr.
+
+### Requisitos
 
 Precisa de Node 24 ou mais novo e do herdr-app 0.1.21. As versões da plataforma com que tudo foi provado estão em
 [`versoes.env`](versoes.env).
@@ -62,6 +86,7 @@ Precisa de Node 24 ou mais novo e do herdr-app 0.1.21. As versões da plataforma
 ```sh
 npm install
 make check                          # testes, tipos e a varredura do orçamento de desempenho
+python3 -B test/subagentes.py       # valida as sessões locais do Codex e do Claude
 make captura ARQ=/tmp/janela.png    # abre o mod numa janela isolada e grava a imagem
 make instalar CASA=<pasta>          # instala numa casa do herdr-app (pergunta antes)
 ```
@@ -185,4 +210,12 @@ colocação vêm do herdr-cozy-office (MIT; a Nunito, OFL): ver `THIRD_PARTY.md`
 | `scripts/` | `core.sh` (baixa o herdr-core da versão fixa) e `varredura.ts` (regras do orçamento lidas no código) |
 | `tipos/` | Cópia dos tipos da API do herdr-app, para consulta |
 
-Código de terceiros e licenças: [THIRD_PARTY.md](THIRD_PARTY.md). O resto é MIT.
+## Créditos
+
+Desenvolvido com auxílio de ferramentas de IA.
+
+O projeto original é de [JoaoMiranda11](https://github.com/JoaoMiranda11/jsmd-herdr-mod). A árvore e o leitor de subagentes adaptam o [Agents View de abduncan](https://github.com/abduncan/herdr-mods/tree/232ee863b7e33c2650dd8535b3fd699cd64350de/agents-view). As capturas mostram o Herdr em execução.
+
+## Licença
+
+[MIT](LICENSE). Os componentes de terceiros mantêm as [licenças de origem](THIRD_PARTY.md).

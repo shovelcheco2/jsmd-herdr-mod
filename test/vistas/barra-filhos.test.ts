@@ -131,3 +131,55 @@ describe("chats filhos na barra", () => {
     expect(todos(linha).map((e: any) => e.elId).filter(Boolean)).not.toContain("dobrar-filhos-pai");
   });
 });
+
+describe("subagentes internos", () => {
+  beforeEach(() => {
+    zerar();
+    fx.espacos = [espaco("s1", "api", { active: true, tabs: [aba("t1", "api", { active: true })] })];
+    fx.agentes = [agente("pai", "s1")];
+    fx.terminais = [terminal("pai", null, { records: {
+      a1: { title: "leitura", state: "working" },
+      a2: { title: "revisão", state: "done" },
+    } })];
+  });
+
+  it("agrupa dois irmãos e abre a leitura no espaço do pai", () => {
+    const m = montar(JsmdHerdr, { props: { view: "barra" } });
+    const tela = m.render();
+    expect(texto(achar(tela, "chip-filhos-pai"))).toBe("2");
+    expect(texto(achar(tela, "agent-tree-pai:a2"))).toContain("revisão");
+    clicar(tela, "agent-tree-pai:a1", m.cx);
+    expect(fx.chamadas.run.at(-1)).toMatchObject({
+      nome: "tab.new", args: { space: "s1", mod: "jsmd-herdr", props: { helper: true, recordId: "a1", address: "pai" } },
+    });
+    clicar(tela, "dobrar-filhos-pai", m.cx);
+    expect(todos(m.render()).some((e: { elId: string }) => e.elId === "agent-tree-pai:a1")).toBe(false);
+  });
+
+  it("mantém o pai do subagente ativo no filtro Trabalhando", () => {
+    fx.compartilhado["jsmd-herdr.filtro"] = { ativo: true, ultimo: "trabalhando" };
+    const tela = montar(JsmdHerdr, { props: { view: "barra" } }).render();
+    expect(texto(achar(tela, "chip-filhos-pai"))).toBe("1");
+    expect(texto(achar(tela, "agent-tree-pai:a1"))).toContain("leitura");
+  });
+});
+
+it("identifica o Codex pelo relatório quando o estado é uma palavra", async () => {
+  zerar();
+  fx.espacos = [espaco("s1", "api", { active: true, tabs: [aba("t1", "api", { active: true })] })];
+  fx.agentes = [agente("pai", "s1")];
+  fx.terminais = [terminal("pai", null, { status: "working", report: { app: "codex" } })];
+  const responder = fx.responder;
+  fx.responder = (cmd: string, args: string[], opcoes: object) => {
+    if (cmd !== "python3") return responder(cmd, args, opcoes);
+    const [pai] = JSON.parse(args[2]);
+    expect(pai.status.app).toBe("codex");
+    return { code: 0, stdout: JSON.stringify({ pai: { children: [
+      { id: "a1", title: "revisão", source: "codex", status: "working" },
+    ] } }), stderr: "" };
+  };
+  const m = montar(JsmdHerdr, { props: { view: "barra" } });
+  m.render();
+  await m.assentar();
+  expect(texto(achar(m.render(), "agent-tree-pai:a1"))).toContain("revisão");
+});
