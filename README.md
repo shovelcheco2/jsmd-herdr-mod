@@ -18,13 +18,20 @@ A branch `limites-no-topo` parte da [v0.4.0 do jsmd-herdr original](https://gith
 - **Filtro de sessões.** Clique no funil ou use `Ctrl+Alt+F` para alternar entre todas as sessões e o último filtro. Com o botão direito, escolha **Abertas** ou **Trabalhando**. Ao desligar o filtro, as pastas voltam à organização anterior
 - **Escolha da pasta.** O botão `+` de uma pasta pergunta onde criar o espaço. Com Zenity e uma regra de caminho local, o seletor abre nesse diretório
 
-![Dois subagentes em execução, com ícones de estado e o modelo abaixo de cada nome](docs/subagentes.png)
-
-| Limites no topo | Recolhidos em anéis |
-| --- | --- |
-| ![Uso de 5 h e da semana do Claude e do Codex em barras no topo](docs/limites.png) | ![Claude em barra e Codex num anel ao lado da seta](docs/limites-recolhidos.png) |
-| **Filtro de sessões** | **Só sessões abertas** |
-| ![Menu do funil com Todas, Abertas e Trabalhando](docs/filtro-menu.png) | ![Barra lateral com o funil ligado, sem os espaços sem sessão](docs/filtro.png) |
+<table>
+  <tr><th colspan="2">Subagentes na barra lateral</th></tr>
+  <tr><td colspan="2" align="center"><img src="docs/subagentes.png" alt="Dois subagentes em execução, com ícones de estado e o modelo abaixo de cada nome"></td></tr>
+  <tr><th>Limites no topo</th><th>Recolhidos em anéis</th></tr>
+  <tr>
+    <td><img src="docs/limites.png" alt="Uso de 5 h e da semana do Claude e do Codex em barras no topo"></td>
+    <td><img src="docs/limites-recolhidos.png" alt="Claude em barra e Codex num anel ao lado da seta"></td>
+  </tr>
+  <tr><th>Filtro de sessões</th><th>Só sessões abertas</th></tr>
+  <tr>
+    <td align="center"><img src="docs/filtro-menu.png" alt="Menu do funil com Todas, Abertas e Trabalhando"></td>
+    <td align="center"><img src="docs/filtro.png" alt="Barra lateral com o funil ligado, sem os espaços sem sessão"></td>
+  </tr>
+</table>
 
 ## O que faz
 
